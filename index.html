@@ -158,6 +158,24 @@ details summary{cursor:pointer;color:var(--accent);padding:4px 0}
 .summary ul{margin:0;padding-left:1.1em;color:var(--muted);font-size:.95rem}
 .summary .row button{border:1px solid var(--rule);background:var(--bg);border-radius:10px;padding:12px 16px;font-weight:700}
 .summary .row button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+
+/* ---------- Aufnahmen und Paket ---------- */
+.chk{display:flex;gap:10px;align-items:flex-start;font-size:.95rem}
+.chk input{width:20px;height:20px;accent-color:var(--accent);flex:none;margin:2px 0 0}
+.chk small{color:var(--muted);font-variant-numeric:tabular-nums}
+.sec:disabled{opacity:.4;cursor:not-allowed}
+.reclist{padding:14px 0 60px;display:flex;flex-direction:column;gap:10px}
+.rl{background:var(--surface);border:1px solid var(--rule);border-left:4px solid var(--accent);border-radius:0 10px 10px 0;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.rl.has{border-left-color:var(--ok)}
+.rl.on{border-left-color:var(--miss);background:var(--cue-bg)}
+.rl .prev{font-size:.88rem;color:var(--muted);font-style:italic;overflow-wrap:anywhere}
+.rl .who{font-size:.72rem;font-weight:700;letter-spacing:.1em;color:var(--accent)}
+.rl .txt{font-size:1.05rem;overflow-wrap:anywhere}
+.rl .row{padding-top:4px}
+.rl .row button{border:1px solid var(--rule);background:var(--bg);border-radius:10px;padding:10px 14px;font-weight:700}
+.rl .row button.recb{background:var(--miss);border-color:var(--miss);color:#fff}
+.rl .row button:disabled{opacity:.35;cursor:not-allowed}
+.rl .row small{color:var(--muted);font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -254,6 +272,7 @@ details summary{cursor:pointer;color:var(--accent);padding:4px 0}
           <option value="gemini-3.8-flash-lite-tts">Flash-Lite TTS (schneller)</option>
         </select>
       </label>
+      <label class="chk"><input id="gall" type="checkbox"><span>Alle Rollen in allen Szenen vertonen, auch deine eigenen Zeilen. Das brauchst du, wenn die Stimmen im Probenpaket für andere mitgehen sollen.</span></label>
       <details>
         <summary>Stimmen den Rollen zuweisen</summary>
         <div id="vlist" class="vlist"></div>
@@ -266,6 +285,33 @@ details summary{cursor:pointer;color:var(--accent);padding:4px 0}
       </div>
       <p id="gmsg" class="note" hidden></p>
     </div>
+  </section>
+
+  <section class="step">
+    <h2>Eigene Aufnahmen</h2>
+    <p class="help">Sprich deine Zeilen selbst ein. Wer dein Probenpaket lädt, hört dann dich statt einer Computerstimme. Aufnahmen haben immer Vorrang vor Gemini- und Gerätestimme.</p>
+    <p id="rstat" class="help"></p>
+    <div class="row"><button id="rgo" class="sec" type="button">Meine Zeilen einsprechen</button></div>
+  </section>
+
+  <section class="step">
+    <h2>Probenpaket</h2>
+    <p class="help">Packt alles in eine Datei, die du per Messenger oder Mail weitergibst. Dein API-Schlüssel kommt nicht mit. Wer das Paket lädt, braucht für die enthaltenen Stimmen keinen eigenen Schlüssel.</p>
+    <div class="sub">
+      <label class="chk"><input id="pText" type="checkbox" checked><span>Stücktext</span></label>
+      <label class="chk"><input id="pVoices" type="checkbox" checked><span>Gemini-Stimmen <small id="pVn"></small></span></label>
+      <label class="chk"><input id="pRecs" type="checkbox" checked><span>Aufnahmen <small id="pRn"></small></span></label>
+    </div>
+    <div class="row">
+      <button id="pOut" class="sec" type="button">Paket erstellen</button>
+      <button id="pIn" class="sec" type="button">Paket laden</button>
+      <input id="pFile" type="file" hidden>
+    </div>
+    <div id="pReady" class="row" hidden>
+      <button id="pShare" class="sec" type="button">Teilen</button>
+      <button id="pSave" class="link" type="button">Herunterladen</button>
+    </div>
+    <p id="pmsg" class="note" hidden></p>
   </section>
 
   <div class="go">
@@ -295,6 +341,17 @@ details summary{cursor:pointer;color:var(--accent);padding:4px 0}
     </div>
   </nav>
   <div id="toast" role="status" hidden></div>
+</div>
+
+<div id="recView" class="view" hidden>
+  <header class="top">
+    <div class="toprow">
+      <button id="recDone" class="ghost" type="button">Fertig</button>
+      <div class="status"><span id="rdot" class="dot"></span><span id="rstatus" aria-live="polite"></span></div>
+      <span id="rcount" class="count"></span>
+    </div>
+  </header>
+  <div id="reclist" class="reclist"></div>
 </div>
 
 <script>
@@ -505,9 +562,10 @@ function findAudio(o){
   return found;
 }
 // Rohes PCM (24 kHz, mono, 16 Bit) bekommt einen WAV-Kopf, fertiges WAV bleibt, wie es ist.
-function wavBytes(bytes){
+function wavBytes(bytes, rate){
   if(bytes.length > 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46) return bytes;
-  var out = new Uint8Array(44 + bytes.length), v = new DataView(out.buffer), rate = 24000;
+  rate = rate || 24000;
+  var out = new Uint8Array(44 + bytes.length), v = new DataView(out.buffer);
   function str(o, s){ for(var i = 0; i < s.length; i++) out[o + i] = s.charCodeAt(i); }
   str(0, 'RIFF'); v.setUint32(4, 36 + bytes.length, true); str(8, 'WAVE'); str(12, 'fmt ');
   v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
@@ -515,6 +573,20 @@ function wavBytes(bytes){
   str(36, 'data'); v.setUint32(40, bytes.length, true);
   out.set(bytes, 44);
   return out;
+}
+// Eigene Aufnahme aufbereiten: Stille vorn und hinten weg, Lautstärke angleichen, 16 Bit PCM.
+function trimSamples(d, rate){
+  var peak = 0, i;
+  for(i = 0; i < d.length; i++){ var a = Math.abs(d[i]); if(a > peak) peak = a; }
+  if(peak < 0.005) return null; // nur Stille
+  var thr = Math.max(0.015, peak * 0.08), s = 0, e = d.length - 1;
+  while(s < d.length && Math.abs(d[s]) < thr) s++;
+  while(e > s && Math.abs(d[e]) < thr) e--;
+  var pad = Math.round(rate * 0.15);
+  s = Math.max(0, s - pad); e = Math.min(d.length - 1, e + pad);
+  var gain = Math.min(4, 0.9 / peak), pcm = new Int16Array(e - s + 1);
+  for(i = s; i <= e; i++){ var x = Math.max(-1, Math.min(1, d[i] * gain)); pcm[i - s] = x < 0 ? x * 0x8000 : x * 0x7fff; }
+  return pcm;
 }
 /*LOGIC-END*/
 
@@ -557,7 +629,7 @@ var cfg = {role:'', vis:'initialen', cue:'voll', tol:0.75, rate:1, mic:true,
            vmode:'geraet', model:'gemini-3.8-flash-tts', voices:{}, sceneSig:'', sceneOn:[]};
 var lines = [], roles = [], scenes = [], sceneSel = {}, lineState = {}, els = {};
 var run = null, activeRec = null, speakStop = null, speakSeq = 0, voices = [], wake = null, toastTimer = null;
-var haveKeys = {}, gen = null, clearArmed = 0;
+var haveKeys = {}, haveRec = {}, gen = null, clearArmed = 0, rec = null, pending = null, recAudio = null;
 
 // ---------- Speicher ----------
 function loadStore(){
@@ -571,6 +643,7 @@ function loadStore(){
   $('tol').value = String(cfg.tol); $('rate').value = String(cfg.rate);
   $('mic').value = cfg.mic ? '1' : '0';
   $('vmode').value = cfg.vmode; $('gmodel').value = cfg.model;
+  $('gall').checked = !!cfg.gall;
   $('gbox').hidden = cfg.vmode !== 'gemini';
 }
 function saveStore(){
@@ -583,20 +656,24 @@ function db(){
   if(dbP) return dbP;
   dbP = new Promise(function(res){
     try{
-      var rq = indexedDB.open('stichwort', 1);
-      rq.onupgradeneeded = function(){ rq.result.createObjectStore('audio'); };
+      var rq = indexedDB.open('stichwort', 2);
+      rq.onupgradeneeded = function(){
+        var d = rq.result;
+        if(!d.objectStoreNames.contains('audio')) d.createObjectStore('audio'); // Gemini-Stimmen
+        if(!d.objectStoreNames.contains('rec')) d.createObjectStore('rec');     // eigene Aufnahmen
+      };
       rq.onsuccess = function(){ res(rq.result); };
       rq.onerror = function(){ res(null); };
     }catch(e){ res(null); }
   });
   return dbP;
 }
-function idb(mode, fn){
+function idb(store, mode, fn){
   return db().then(function(d){
     if(!d) return null;
     return new Promise(function(res){
       try{
-        var rq = fn(d.transaction('audio', mode).objectStore('audio'));
+        var rq = fn(d.transaction(store, mode).objectStore(store));
         rq.onsuccess = function(){ res(rq.result === undefined ? true : rq.result); };
         rq.onerror = function(){ res(null); };
       }catch(e){ res(null); }
@@ -634,7 +711,7 @@ function reparse(){
 }
 function refresh(){
   $('start').disabled = !sceneLines().some(isMine);
-  renderVoices(); voiceStatus();
+  renderVoices(); voiceStatus(); recStatus(); packCounts();
 }
 function renderRoles(){
   var box = $('roles');
@@ -682,11 +759,13 @@ function roleVoice(role){
   return GV[i % GV.length][0];
 }
 function voiceKey(L){ return roleVoice(L.roles[0]) + '|' + L.spoken; }
+function recKey(L){ return roleKey(L.label) + '|' + L.spoken; }
 function voiceJobs(){
-  var seen = {}, all = [];
-  sceneLines().forEach(function(idx){
+  var seen = {}, all = [], every = !!cfg.gall;
+  (every ? lines.map(function(_, i){ return i; }) : sceneLines()).forEach(function(idx){
     var L = lines[idx];
-    if(L.type !== 'line' || isMine(idx)) return;
+    if(L.type !== 'line' || (!every && isMine(idx))) return;
+    if(haveRec[recKey(L)]) return; // eingesprochen: braucht keine Gemini-Stimme
     var k = voiceKey(L);
     if(seen[k]) return;
     seen[k] = true;
@@ -708,8 +787,9 @@ function renderVoices(){
 function voiceStatus(){
   var all = voiceJobs(), have = all.filter(function(j){ return haveKeys[j.key]; }).length;
   $('gstat').textContent = all.length
-    ? have + ' von ' + all.length + ' Zeilen der anderen Rollen haben eine Gemini-Stimme. Der Rest kommt von der Gerätestimme.'
-    : 'In der Auswahl spricht außer dir niemand.';
+    ? have + ' von ' + all.length + (cfg.gall ? ' Zeilen im ganzen Stück' : ' Zeilen der anderen Rollen') +
+      ' haben eine Gemini-Stimme. Eingesprochene Zeilen zählen hier nicht mit, der Rest kommt von der Gerätestimme.'
+    : 'Hier gibt es nichts mehr zu vertonen.';
   $('gfill').style.width = all.length ? Math.round(have / all.length * 100) + '%' : '0';
   $('gfill').className = all.length && have === all.length ? 'ok' : '';
 }
@@ -758,7 +838,7 @@ async function generateVoices(){
       genMsg('Erzeuge Zeile ' + (done + 1) + ' von ' + jobs.length + '. Bitte die App offen lassen.');
       try{
         var blob = await synthLine(job, key, style);
-        var ok = await idb('readwrite', function(s){ return s.put(blob, job.key); });
+        var ok = await idb('audio', 'readwrite', function(s){ return s.put(blob, job.key); });
         if(!ok){ stopText = 'Der Browser lässt das Speichern nicht zu (IndexedDB). Im privaten Modus geht das nicht.'; break; }
         haveKeys[job.key] = true; done++; voiceStatus();
         break;
@@ -804,18 +884,26 @@ function lastWords(text){
   var w = text.split(' ');
   return w.length > 6 ? w.slice(-6).join(' ') : text;
 }
+// Reihenfolge: eigene Aufnahme der Mitspielenden, dann Gemini-Stimme, dann Gerätestimme.
 function speakLine(L, short){
-  var k = voiceKey(L), seq = speakSeq;
-  if(cfg.vmode === 'gemini' && haveKeys[k]){
-    return idb('readonly', function(s){ return s.get(k); }).then(function(blob){
+  var k = voiceKey(L), rk = recKey(L), seq = speakSeq;
+  function device(){ return speakDevice(short ? lastWords(L.spoken) : L.spoken, L.roles[0]); }
+  function gemini(){
+    if(!(cfg.vmode === 'gemini' && haveKeys[k])) return device();
+    return idb('audio', 'readonly', function(s){ return s.get(k); }).then(function(blob){
       if(seq !== speakSeq) return;
       if(blob && blob.size) return playBlob(blob, short);
-      return speakDevice(short ? lastWords(L.spoken) : L.spoken, L.roles[0]);
+      return device();
     });
   }
-  return speakDevice(short ? lastWords(L.spoken) : L.spoken, L.roles[0]);
+  if(!haveRec[rk]) return gemini();
+  return idb('rec', 'readonly', function(s){ return s.get(rk); }).then(function(o){
+    if(seq !== speakSeq) return;
+    if(o && o.blob && o.blob.size) return playBlob(o.blob, short, o.ms);
+    return gemini();
+  });
 }
-function playBlob(blob, short){
+function playBlob(blob, short, ms){
   return new Promise(function(res){
     var url = URL.createObjectURL(blob), a = new Audio(url), fin = false, timer = null;
     function finish(){
@@ -827,7 +915,7 @@ function playBlob(blob, short){
     a.playbackRate = cfg.rate;
     a.onended = finish; a.onerror = finish;
     a.onloadedmetadata = function(){
-      var d = isFinite(a.duration) ? a.duration : 30;
+      var d = isFinite(a.duration) && a.duration > 0 ? a.duration : (ms ? ms / 1000 : 30);
       // Stichwort-Modus: nur das Ende der Aufnahme abspielen.
       if(short && d > 3.2){ try{ a.currentTime = d - 2.8; }catch(e){} }
       clearTimeout(timer);
@@ -1234,6 +1322,273 @@ function unlockScreen(){
   if(wake){ try{ wake.release(); }catch(e){} wake = null; }
 }
 
+// ---------- Eigene Aufnahmen ----------
+function recStatus(){
+  var mineN = 0, mineHave = 0, other = 0, who = {};
+  lines.forEach(function(L, i){
+    if(L.type !== 'line') return;
+    var has = haveRec[recKey(L)];
+    if(isMine(i)){ if(!scenes.length || sceneSel[L.scene]){ mineN++; if(has) mineHave++; } }
+    else if(has){ other++; who[L.label] = true; }
+  });
+  var t = mineN ? 'Du hast ' + mineHave + ' von ' + mineN + ' deiner Zeilen in den gewählten Szenen eingesprochen.' : 'In den gewählten Szenen hast du keine Zeilen.';
+  if(other) t += ' Von anderen sind ' + other + (other === 1 ? ' Zeile' : ' Zeilen') + ' da (' + Object.keys(who).join(', ') + ').';
+  $('rstat').textContent = t;
+  $('rgo').disabled = !mineN;
+}
+function recSupported(){
+  return !!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+}
+async function openRec(){
+  if(!recSupported()){ $('rstat').textContent = 'Dieser Browser kann nicht aufnehmen. In Chrome auf Android geht es.'; return; }
+  if(!window.isSecureContext){ $('rstat').textContent = 'Aufnehmen geht nur über https, zum Beispiel auf GitHub Pages.'; return; }
+  if(gen) gen.cancel = true;
+  var stream;
+  try{ stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true, autoGainControl:true}}); }
+  catch(e){ $('rstat').textContent = 'Kein Zugriff aufs Mikrofon. Erlaube es in den Seiteneinstellungen und versuch es nochmal.'; return; }
+  rec = {stream:stream, mr:null, idx:-1, chunks:[], t0:0, timer:null, busy:false};
+  $('setup').hidden = true; $('recView').hidden = false;
+  window.scrollTo(0, 0);
+  lockScreen();
+  buildRecList();
+  recSetStatus('', 'Tippe bei einer Zeile auf Aufnehmen');
+}
+function closeRec(){
+  if(!rec) return;
+  var r = rec;
+  if(r.mr && r.mr.state !== 'inactive'){ r.mr.onstop = null; try{ r.mr.stop(); }catch(e){} }
+  clearTimeout(r.timer);
+  r.stream.getTracks().forEach(function(t){ t.stop(); });
+  stopRecAudio();
+  rec = null;
+  unlockScreen();
+  $('recView').hidden = true; $('setup').hidden = false;
+  refresh();
+  window.scrollTo(0, 0);
+}
+function recSetStatus(kind, text){ $('rdot').className = 'dot ' + kind; $('rstatus').textContent = text; }
+function recLines(){ return sceneLines().filter(isMine); }
+function buildRecList(){
+  var list = recLines(), box = $('reclist');
+  box.innerHTML = list.map(function(idx){
+    var L = lines[idx], p = idx - 1;
+    while(p >= 0 && lines[p].type !== 'line') p--;
+    var prev = p >= 0 && lines[p].scene === L.scene && !isMine(p)
+      ? '<div class="prev">' + esc(lines[p].label) + ': ' + esc(lastWords(lines[p].spoken)) + '</div>' : '';
+    return '<div class="rl" id="rl' + idx + '">' + prev + '<div class="who">' + esc(L.label) + '</div><div class="txt">' + otherHTML(L) +
+      '</div><div class="row"><button type="button" data-act="rec" data-idx="' + idx + '">Aufnehmen</button>' +
+      '<button type="button" data-act="play" data-idx="' + idx + '">Anhören</button>' +
+      '<button type="button" data-act="del" data-idx="' + idx + '">Löschen</button><small></small></div></div>';
+  }).join('');
+  list.forEach(paintRec);
+  recCount();
+}
+function paintRec(idx){
+  var el = $('rl' + idx); if(!el) return;
+  var has = haveRec[recKey(lines[idx])], on = rec && rec.idx === idx;
+  el.className = 'rl' + (has ? ' has' : '') + (on ? ' on' : '');
+  var b = el.querySelectorAll('button');
+  b[0].textContent = on ? 'Stopp' : has ? 'Neu aufnehmen' : 'Aufnehmen';
+  b[0].className = on ? 'recb' : '';
+  b[0].disabled = !!(rec && (rec.busy || (rec.idx >= 0 && !on)));
+  b[1].disabled = !has || on; b[2].disabled = !has || on;
+  el.querySelector('small').textContent = on ? 'läuft …' : has ? 'eingesprochen' : '';
+}
+function recCount(){
+  var list = recLines(), n = list.filter(function(i){ return haveRec[recKey(lines[i])]; }).length;
+  $('rcount').textContent = n + ' / ' + list.length;
+}
+function stopRecAudio(){ if(recAudio){ try{ recAudio.pause(); }catch(e){} recAudio = null; } }
+function startRecording(idx){
+  stopRecAudio();
+  var mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', ''].filter(function(m){ return !m || MediaRecorder.isTypeSupported(m); })[0];
+  var mr;
+  try{ mr = mime ? new MediaRecorder(rec.stream, {mimeType:mime}) : new MediaRecorder(rec.stream); }
+  catch(e){ recSetStatus('', 'Aufnahme ließ sich nicht starten.'); return; }
+  rec.mr = mr; rec.idx = idx; rec.chunks = []; rec.t0 = Date.now();
+  mr.ondataavailable = function(e){ if(e.data && e.data.size) rec.chunks.push(e.data); };
+  mr.onstop = function(){ finishRecording(idx, new Blob(rec.chunks, {type: mr.mimeType || mime || 'audio/webm'}), Date.now() - rec.t0); };
+  mr.start();
+  rec.timer = setTimeout(function(){ if(rec && rec.idx === idx) stopRecording(); }, 90000);
+  recSetStatus('listening', 'Aufnahme läuft. Sprich, dann Stopp');
+  lockScreen();
+  recList().forEach(paintRec);
+}
+function recList(){ return recLines(); }
+function stopRecording(){
+  if(!rec || !rec.mr || rec.mr.state === 'inactive') return;
+  clearTimeout(rec.timer);
+  rec.busy = true;
+  recSetStatus('speaking', 'Wird gespeichert …');
+  try{ rec.mr.stop(); }catch(e){}
+}
+async function toWav(blob){
+  var AC = window.AudioContext || window.webkitAudioContext, OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if(!AC || !OAC) return null;
+  var buf = await blob.arrayBuffer(), ac = new AC(), audio;
+  try{ audio = await new Promise(function(res, rej){ ac.decodeAudioData(buf, res, rej); }); }
+  finally{ try{ ac.close(); }catch(e){} }
+  var rate = 16000, oc = new OAC(1, Math.max(1, Math.ceil(audio.duration * rate)), rate);
+  var src = oc.createBufferSource(); src.buffer = audio; src.connect(oc.destination); src.start();
+  var out = await oc.startRendering();
+  var pcm = trimSamples(out.getChannelData(0), rate);
+  if(!pcm) return {silent:true};
+  return {blob:new Blob([wavBytes(new Uint8Array(pcm.buffer), rate)], {type:'audio/wav'}), ms:Math.round(pcm.length / rate * 1000)};
+}
+async function finishRecording(idx, raw, ms){
+  if(!rec) return;
+  var L = lines[idx], out = null;
+  try{ out = await toWav(raw); }catch(e){ out = null; }
+  if(!rec) return;
+  rec.mr = null; rec.idx = -1; rec.busy = false;
+  if(out && out.silent){ recSetStatus('', 'Da war nichts zu hören. Nochmal versuchen?'); recList().forEach(paintRec); return; }
+  var entry = out ? {blob:out.blob, ms:out.ms} : {blob:raw, ms:ms}; // Notfalls die Rohaufnahme behalten
+  entry.role = L.label; entry.at = Date.now();
+  var ok = await idb('rec', 'readwrite', function(s){ return s.put(entry, recKey(L)); });
+  if(ok){ haveRec[recKey(L)] = true; recSetStatus('ok', 'Gespeichert, ' + (entry.ms / 1000).toFixed(1).replace('.', ',') + ' s'); }
+  else recSetStatus('', 'Speichern ging nicht. Im privaten Modus klappt das nicht.');
+  recList().forEach(paintRec); recCount();
+}
+function playRec(idx){
+  stopRecAudio();
+  idb('rec', 'readonly', function(s){ return s.get(recKey(lines[idx])); }).then(function(o){
+    if(!o || !o.blob) return;
+    var url = URL.createObjectURL(o.blob), a = new Audio(url);
+    recAudio = a;
+    a.onended = a.onerror = function(){ URL.revokeObjectURL(url); if(recAudio === a){ recAudio = null; recSetStatus('', 'Tippe bei einer Zeile auf Aufnehmen'); } };
+    recSetStatus('speaking', 'Spielt ab');
+    var p = a.play(); if(p && p.catch) p.catch(function(){});
+  });
+}
+function delRec(idx){
+  var k = recKey(lines[idx]);
+  idb('rec', 'readwrite', function(s){ return s.delete(k); }).then(function(){
+    delete haveRec[k]; recSetStatus('', 'Aufnahme gelöscht'); paintRec(idx); recCount();
+  });
+}
+
+// ---------- Probenpaket ----------
+function textKeys(){
+  var v = {}, r = {};
+  lines.forEach(function(L){ if(L.type === 'line'){ v[voiceKey(L)] = true; r[recKey(L)] = true; } });
+  return {v:v, r:r};
+}
+function packCounts(){
+  var k = textKeys();
+  var nv = Object.keys(haveKeys).filter(function(x){ return k.v[x]; }).length;
+  var nr = Object.keys(haveRec).filter(function(x){ return k.r[x]; }).length;
+  $('pVn').textContent = '(' + nv + ')'; $('pRn').textContent = '(' + nr + ')';
+}
+function packMsg(t){ $('pmsg').textContent = t; $('pmsg').hidden = !t; }
+function blobToB64(blob){
+  return blob.arrayBuffer().then(function(buf){
+    var b = new Uint8Array(buf), s = '', step = 0x8000;
+    for(var i = 0; i < b.length; i += step) s += String.fromCharCode.apply(null, b.subarray(i, i + step));
+    return btoa(s);
+  });
+}
+function b64ToBlob(data, type){
+  var bin = atob(data), b = new Uint8Array(bin.length);
+  for(var i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
+  return new Blob([b], {type:type || 'audio/wav'});
+}
+function mb(n){ return (n / 1048576).toFixed(1).replace('.', ',') + ' MB'; }
+async function makePack(){
+  var withText = $('pText').checked, withV = $('pVoices').checked, withR = $('pRecs').checked;
+  if(!withText && !withV && !withR){ packMsg('Wähl mindestens eins aus.'); return; }
+  $('pOut').disabled = true; $('pReady').hidden = true; pending = null;
+  packMsg('Packe …');
+  try{
+    var k = textKeys(), pack = {app:'stichwort', v:1, made:new Date().toISOString()}, nv = 0, nr = 0, key, keys, o;
+    if(withText) pack.text = $('text').value;
+    if(withV){
+      pack.voiceMap = cfg.voices; pack.voices = {};
+      keys = Object.keys(haveKeys).filter(function(x){ return k.v[x]; });
+      for(var i = 0; i < keys.length; i++){
+        key = keys[i];
+        o = await idb('audio', 'readonly', function(s){ return s.get(key); });
+        if(o && o.size){ pack.voices[key] = {type:o.type, data:await blobToB64(o)}; nv++; }
+      }
+    }
+    if(withR){
+      pack.recs = {};
+      keys = Object.keys(haveRec).filter(function(x){ return k.r[x]; });
+      for(var j = 0; j < keys.length; j++){
+        key = keys[j];
+        o = await idb('rec', 'readonly', function(s){ return s.get(key); });
+        if(o && o.blob){ pack.recs[key] = {role:o.role, ms:o.ms, at:o.at, type:o.blob.type, data:await blobToB64(o.blob)}; nr++; }
+      }
+    }
+    var json = JSON.stringify(pack), base = 'Stichwort-Paket ' + new Date().toISOString().slice(0, 10), file = null, share = false;
+    // Android teilt nur bestimmte Dateitypen. Erst JSON probieren, dann Text.
+    [['json', 'application/json'], ['txt', 'text/plain']].some(function(c){
+      var f = new File([json], base + '.' + c[0], {type:c[1]});
+      if(navigator.canShare && navigator.canShare({files:[f]})){ file = f; share = true; return true; }
+      return false;
+    });
+    if(!file) file = new File([json], base + '.json', {type:'application/json'});
+    pending = file;
+    var parts = [];
+    if(withText) parts.push('Text');
+    if(withV) parts.push(nv + (nv === 1 ? ' Stimme' : ' Stimmen'));
+    if(withR) parts.push(nr + (nr === 1 ? ' Aufnahme' : ' Aufnahmen'));
+    $('pShare').hidden = !share;
+    $('pReady').hidden = false;
+    packMsg('Paket fertig (' + mb(file.size) + '): ' + parts.join(', ') + '.' + (share ? '' : ' Lade es herunter und verschick es aus deinen Downloads.'));
+  }catch(e){
+    packMsg('Packen ging schief: ' + (e && e.message || e));
+  }
+  $('pOut').disabled = false;
+}
+async function sharePack(){
+  if(!pending) return;
+  try{ await navigator.share({files:[pending], title:'Stichwort-Probenpaket'}); packMsg('Geteilt.'); }
+  catch(e){ if(e && e.name === 'AbortError') return; packMsg('Teilen ging nicht (' + (e && e.message || e) + '). Nimm Herunterladen.'); }
+}
+function savePack(){
+  if(!pending) return;
+  var url = URL.createObjectURL(pending), a = document.createElement('a');
+  a.href = url; a.download = pending.name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 60000);
+  packMsg('Gespeichert als „' + pending.name + '“ in deinen Downloads.');
+}
+async function loadPack(file){
+  packMsg('Lade Paket …');
+  var p = null;
+  try{ p = JSON.parse(await file.text()); }catch(e){}
+  if(!p || p.app !== 'stichwort'){ packMsg('Das ist kein Stichwort-Paket.'); return; }
+  var got = [], nv = 0, nr = 0, failed = 0;
+  if(typeof p.text === 'string' && p.text.trim()){
+    var cur = $('text').value.trim(), neu = p.text.trim();
+    if(cur !== neu && (!cur || cur === EXAMPLE.trim() ||
+       confirm('Im Paket steckt ein anderer Stücktext als bei dir. Deinen Text ersetzen?'))){
+      $('text').value = p.text; got.push('Text');
+    }
+  }
+  if(p.voiceMap && typeof p.voiceMap === 'object') Object.keys(p.voiceMap).forEach(function(r){ cfg.voices[r] = p.voiceMap[r]; });
+  var key;
+  for(key in (p.voices || {})){
+    var v = p.voices[key];
+    try{ if(await idb('audio', 'readwrite', function(s){ return s.put(b64ToBlob(v.data, v.type), key); })){ haveKeys[key] = true; nv++; } else failed++; }
+    catch(e){ failed++; }
+  }
+  for(key in (p.recs || {})){
+    var r = p.recs[key];
+    try{
+      var entry = {blob:b64ToBlob(r.data, r.type), ms:r.ms, role:r.role, at:r.at};
+      if(await idb('rec', 'readwrite', function(s){ return s.put(entry, key); })){ haveRec[key] = true; nr++; } else failed++;
+    }catch(e){ failed++; }
+  }
+  if(nv) got.push(nv + (nv === 1 ? ' Stimme' : ' Stimmen'));
+  if(nr) got.push(nr + (nr === 1 ? ' Aufnahme' : ' Aufnahmen'));
+  // Mitgelieferte Stimmen sollen auch ohne eigenen Schlüssel sofort spielen.
+  if(nv){ cfg.vmode = 'gemini'; $('vmode').value = 'gemini'; $('gbox').hidden = false; }
+  reparse(); saveStore();
+  packMsg((got.length ? 'Geladen: ' + got.join(', ') + '.' : 'Nichts Neues im Paket.') +
+    (failed ? ' ' + failed + ' Teile ließen sich nicht speichern.' : '') +
+    (got.indexOf('Text') >= 0 ? ' Wähl oben deine Rolle.' : ''));
+}
+
 // ---------- Verdrahtung ----------
 var parseTimer = null;
 function textChanged(){ reparse(); saveStore(); }
@@ -1286,8 +1641,25 @@ $('gclear').onclick = function(){
     return;
   }
   clearArmed = 0; btn.textContent = 'Gespeicherte Stimmen löschen';
-  idb('readwrite', function(s){ return s.clear(); }).then(function(){ haveKeys = {}; voiceStatus(); genMsg('Alle gespeicherten Stimmen sind gelöscht.'); });
+  idb('audio', 'readwrite', function(s){ return s.clear(); }).then(function(){ haveKeys = {}; voiceStatus(); packCounts(); genMsg('Alle gespeicherten Gemini-Stimmen sind gelöscht. Aufnahmen bleiben.'); });
 };
+$('gall').onchange = function(){ cfg.gall = this.checked; voiceStatus(); saveStore(); };
+$('rgo').onclick = openRec;
+$('recDone').onclick = function(){ if(rec && rec.idx >= 0) return; closeRec(); };
+$('reclist').addEventListener('click', function(e){
+  var b = e.target.closest ? e.target.closest('button[data-act]') : null;
+  if(!b || b.disabled || !rec) return;
+  var idx = parseInt(b.dataset.idx, 10), act = b.dataset.act;
+  if(act === 'rec'){ if(rec.idx === idx) stopRecording(); else if(rec.idx < 0 && !rec.busy) startRecording(idx); }
+  else if(act === 'play') playRec(idx);
+  else if(act === 'del') delRec(idx);
+});
+$('pOut').onclick = makePack;
+$('pShare').onclick = sharePack;
+$('pSave').onclick = savePack;
+$('pIn').onclick = function(){ $('pFile').click(); };
+$('pFile').onchange = function(){ var f = this.files && this.files[0]; this.value = ''; if(f) loadPack(f); };
+['pText', 'pVoices', 'pRecs'].forEach(function(id){ $(id).onchange = function(){ pending = null; $('pReady').hidden = true; packMsg(''); }; });
 $('start').onclick = function(){
   if(parseTimer){ clearTimeout(parseTimer); parseTimer = null; reparse(); }
   if(sceneLines().some(isMine)) startRun(null);
@@ -1302,8 +1674,11 @@ $('script').addEventListener('click', function(e){
   if(el && el.dataset.idx !== undefined) jump(parseInt(el.dataset.idx, 10));
 });
 document.addEventListener('visibilitychange', function(){
-  if(document.hidden){ if(run && run.phase !== 'paused' && run.phase !== 'done') pauseRun('Pause, die App war im Hintergrund'); }
-  else if((run && run.phase !== 'done') || gen) lockScreen();
+  if(document.hidden){
+    if(run && run.phase !== 'paused' && run.phase !== 'done') pauseRun('Pause, die App war im Hintergrund');
+    if(rec && rec.idx >= 0) stopRecording();
+  }
+  else if((run && run.phase !== 'done') || gen || rec) lockScreen();
 });
 if(synth){
   loadVoices();
@@ -1312,13 +1687,19 @@ if(synth){
 loadStore();
 supportNote();
 reparse();
-idb('readonly', function(s){ return s.getAllKeys(); }).then(function(keys){
-  (Array.isArray(keys) ? keys : []).forEach(function(k){ haveKeys[k] = true; });
-  voiceStatus();
+Promise.all([
+  idb('audio', 'readonly', function(s){ return s.getAllKeys(); }),
+  idb('rec', 'readonly', function(s){ return s.getAllKeys(); })
+]).then(function(r){
+  (Array.isArray(r[0]) ? r[0] : []).forEach(function(k){ haveKeys[k] = true; });
+  (Array.isArray(r[1]) ? r[1] : []).forEach(function(k){ haveRec[k] = true; });
+  refresh();
 });
 
 // Für Tests von außen erreichbar, ohne Einfluss auf die App.
-window.__stichwort = {parseScript:parseScript, align:align, words:words, getRun:function(){ return run; }, getState:function(){ return lineState; }};
+window.__stichwort = {parseScript:parseScript, align:align, words:words, trimSamples:trimSamples,
+  getRun:function(){ return run; }, getState:function(){ return lineState; },
+  getHave:function(){ return {voices:Object.keys(haveKeys), recs:Object.keys(haveRec)}; }};
 })();
 </script>
 </body>
