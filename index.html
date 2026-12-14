@@ -198,6 +198,27 @@ textarea[readonly]{opacity:.85}
 .dbtns .big,.dbtns .sec{width:100%;text-align:center;text-decoration:none}
 .dbtns .link{align-self:center}
 @media (min-width:700px){.dcard{align-items:center}}
+.etabs{display:flex;gap:6px;padding:0 0 10px}
+.etabs button{flex:1;border:1.5px solid var(--accent);background:none;color:var(--accent);border-radius:10px;padding:9px 6px;font-weight:700}
+.etabs button.on{background:var(--accent);color:var(--accent-ink)}
+.elist{padding:10px 0 60px;display:flex;flex-direction:column;gap:6px}
+.elist .sc{padding-top:14px}
+.el{display:flex;flex-direction:column;gap:2px;text-align:left;width:100%;background:var(--surface);border:1px solid var(--rule);border-left:4px solid var(--rule);border-radius:0 10px 10px 0;padding:8px 12px;color:var(--ink);font:inherit}
+.el.mine{border-left-color:var(--accent)}
+.el .who{font-size:.72rem;font-weight:700;letter-spacing:.1em;color:var(--muted)}
+.el .txt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:.98rem}
+.el.skip .txt{text-decoration:line-through;color:var(--muted)}
+.el.skip .who::after{content:" · gestrichen";color:var(--miss)}
+.el.song{border-left-color:var(--cue)}
+.el.song .who::before{content:"♪ ";color:var(--cue)}
+.el.pick{background:var(--cue-bg);border-color:var(--cue)}
+.esongs{display:flex;flex-direction:column;gap:8px;padding:12px 0 4px}
+.sg{background:var(--surface);border:1px solid var(--rule);border-left:4px solid var(--cue);border-radius:0 10px 10px 0;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.sg input{font-weight:700}
+.sg .row button{border:1px solid var(--rule);background:var(--bg);border-radius:10px;padding:8px 12px;font-weight:700;color:var(--ink)}
+.sg small{color:var(--muted)}
+.ln.song .who::before{content:"♪ ";color:var(--cue)}
+.ln.song .txt{font-style:italic}
 </style>
 </head>
 <body>
@@ -238,6 +259,10 @@ textarea[readonly]{opacity:.85}
       </label>
       <div class="row"><button id="mAdd" class="sec" type="button">Hinzufügen</button></div>
     </details>
+    <div id="aDemoGen" class="sub" hidden>
+      <p class="help">Demo-Stimmen: Pepe, Sally und Bodo sprechen in der Demo mit Gemini-Stimmen. Erzeugt mit deinem Schlüssel unter „Stimmen der anderen“ und öffentlich abgelegt, nur für die Demo.</p>
+      <div class="row"><button id="aDemoGo" class="sec" type="button">Demo-Stimmen erzeugen</button></div>
+    </div>
     <p id="aMsg" class="note" hidden></p>
   </section>
 
@@ -267,6 +292,13 @@ textarea[readonly]{opacity:.85}
       <button id="scNone" class="link" type="button">Keine</button>
     </div>
     <div id="scenes" class="scenes"></div>
+  </section>
+
+  <section class="step">
+    <h2>Streichen und Lieder</h2>
+    <p class="help">Streich Zeilen, die du beim Proben nicht hören willst, zum Beispiel lange Passagen ohne dich. Das gilt nur für dich. Lieder spielen ihre Melodie am Stück, und es geht danach automatisch weiter.</p>
+    <p id="eStat" class="help"></p>
+    <div class="row"><button id="eGo" class="sec" type="button">Zeilen bearbeiten</button></div>
   </section>
 
   <section class="step">
@@ -442,6 +474,23 @@ textarea[readonly]{opacity:.85}
     </div>
   </nav>
   <div id="toast" role="status" hidden></div>
+</div>
+
+<div id="editView" class="view" hidden>
+  <header class="top">
+    <div class="toprow">
+      <button id="eDone" class="ghost" type="button">Fertig</button>
+      <div class="status"><span id="eStatus" aria-live="polite"></span></div>
+      <span id="eCount" class="count"></span>
+    </div>
+    <div id="eTabs" class="etabs" hidden>
+      <button id="eTabSkip" type="button" class="on">Für mich streichen</button>
+      <button id="eTabSong" type="button">Lieder</button>
+    </div>
+  </header>
+  <div id="eSongs" class="esongs" hidden></div>
+  <div id="eList" class="elist"></div>
+  <input id="eFile" type="file" accept="audio/*" hidden>
 </div>
 
 <div id="recView" class="view" hidden>
@@ -728,7 +777,7 @@ var PITCH = [1, 0.7, 1.35, 0.85, 1.2, 0.6];
 
 var cfg = {role:'', vis:'initialen', cue:'voll', tol:0.75, rate:1, mic:true,
            vmode:'geraet', model:'gemini-3.8-flash-tts', voices:{}, sceneSig:'', sceneOn:[],
-           recDel:[], serverAt:'', serverHash:''};
+           recDel:[], serverAt:'', serverHash:'', skips:[], skipsAt:'', skipsDirty:false};
 var lines = [], roles = [], scenes = [], sceneSel = {}, lineState = {}, els = {};
 var run = null, activeRec = null, speakStop = null, speakSeq = 0, voices = [], wake = null, toastTimer = null;
 var haveKeys = {}, haveRec = {}, gen = null, clearArmed = 0, rec = null, pending = null, recAudio = null;
@@ -759,11 +808,12 @@ function db(){
   if(dbP) return dbP;
   dbP = new Promise(function(res){
     try{
-      var rq = indexedDB.open('stichwort', 2);
+      var rq = indexedDB.open('stichwort', 3);
       rq.onupgradeneeded = function(){
         var d = rq.result;
         if(!d.objectStoreNames.contains('audio')) d.createObjectStore('audio'); // Gemini-Stimmen
         if(!d.objectStoreNames.contains('rec')) d.createObjectStore('rec');     // eigene Aufnahmen
+        if(!d.objectStoreNames.contains('song')) d.createObjectStore('song');   // Melodien der Lieder
       };
       rq.onsuccess = function(){ res(rq.result); };
       rq.onerror = function(){ res(null); };
@@ -803,6 +853,7 @@ function defaultScenes(){
 function reparse(){
   var p = parseScript($('text').value);
   lines = p.lines; roles = p.roles; scenes = p.scenes;
+  assignLineIds(); indexSongs();
   if(!roles.some(function(r){ return r.name === cfg.role; })){
     cfg.role = roles.length ? roles.slice().sort(function(a, b){ return b.count - a.count; })[0].name : '';
   }
@@ -814,7 +865,7 @@ function reparse(){
 }
 function refresh(){
   $('start').disabled = !sceneLines().some(isMine);
-  renderVoices(); voiceStatus(); recStatus(); packCounts();
+  renderVoices(); voiceStatus(); recStatus(); packCounts(); editStatus();
 }
 function renderRoles(){
   var box = $('roles');
@@ -1038,7 +1089,8 @@ function speakLine(L, short){
     return gemini();
   });
 }
-function playBlob(blob, short, ms){
+function playBlob(blob, short, ms, rate){
+  var rt = rate || cfg.rate;
   return new Promise(function(res){
     var url = URL.createObjectURL(blob), a = new Audio(url), fin = false, timer = null;
     function finish(){
@@ -1047,14 +1099,14 @@ function playBlob(blob, short, ms){
       try{ a.pause(); }catch(e){}
       URL.revokeObjectURL(url); speakStop = null; res();
     }
-    a.playbackRate = cfg.rate;
+    a.playbackRate = rt;
     a.onended = finish; a.onerror = finish;
     a.onloadedmetadata = function(){
       var d = isFinite(a.duration) && a.duration > 0 ? a.duration : (ms ? ms / 1000 : 30);
       // Stichwort-Modus: nur das Ende der Aufnahme abspielen.
       if(short && d > 3.2){ try{ a.currentTime = d - 2.8; }catch(e){} }
       clearTimeout(timer);
-      timer = setTimeout(finish, d * 1000 / cfg.rate + 3000);
+      timer = setTimeout(finish, d * 1000 / rt + 3000);
     };
     timer = setTimeout(finish, 60000);
     speakStop = finish;
@@ -1210,7 +1262,7 @@ async function startRun(queue){
     }
   }
   var shown = sceneLines();
-  if(!queue){ lineState = {}; queue = shown.slice(); }
+  if(!queue){ lineState = {}; queue = shown.filter(function(i){ return !isSkipped(i); }); }
   run = {queue:queue, inQueue:{}, shown:shown, pos:0, tok:0, phase:'idle', curIdx:-1, heard:'', hint:0, silent:0, useMic:useMic};
   queue.forEach(function(i){ run.inQueue[i] = true; });
   $('setup').hidden = true; $('stage').hidden = false;
@@ -1244,8 +1296,8 @@ function buildScript(){
 function paintLine(idx){
   var L = lines[idx], el = els[idx];
   if(!el || L.type !== 'line') return;
-  var mine = isMine(idx), cur = run && run.curIdx === idx && run.phase !== 'done';
-  el.className = 'ln' + (mine ? ' mine' : '') + (cur ? ' cur' : '') +
+  var mine = isMine(idx), cur = run && run.phase !== 'done' && (run.curIdx === idx || (run.song && songOf[idx] === run.song));
+  el.className = 'ln' + (mine ? ' mine' : '') + (cur ? ' cur' : '') + (songOf[idx] ? ' song' : '') +
     (run && !run.inQueue[idx] ? ' off' : '') + (mine && flagged(idx) ? ' flag' : '');
   el.innerHTML = '<span class="who">' + esc(L.label) + (mine ? ' · du' : '') + '</span><span class="txt">' +
     (mine ? mineHTML(idx, cur) : otherHTML(L)) + '</span>';
@@ -1257,7 +1309,7 @@ function otherHTML(L){
 }
 function mineHTML(idx, cur){
   var L = lines[idx], st = lineState[idx], k = 0;
-  var reveal = (st && st.done) || L.typed;
+  var reveal = (st && st.done) || L.typed || !!songOf[idx]; // Liedtext liest man mit
   return L.tokens.map(function(t){
     if(t.kind === 'dir') return '<span class="sd">' + esc(t.raw) + '</span>';
     if(t.kind === 'punct') return esc(t.raw);
@@ -1299,6 +1351,8 @@ function step(){
   while(r.pos < r.queue.length && lines[r.queue[r.pos]].type !== 'line') r.pos++;
   if(r.pos >= r.queue.length) return finish();
   var idx = r.queue[r.pos], L = lines[idx], prev = r.curIdx;
+  if(songOf[idx]) return playSong(songOf[idx], tok, prev);
+  r.song = null;
   if(idx !== r.curIdx){ r.curIdx = idx; r.heard = ''; r.hint = 0; }
   r.silent = 0;
   $('bPause').textContent = 'Pause';
@@ -1376,6 +1430,7 @@ function onPause(){
 }
 function onNext(){
   var r = run; if(!r || r.phase === 'done') return;
+  if(r.song){ var sg = r.song; halt(); return leaveSong(sg); }
   halt();
   var idx = r.curIdx;
   if(idx >= 0 && isMine(idx) && !state(idx).done){
@@ -1739,6 +1794,324 @@ async function loadPack(file){
     (got.indexOf('Text') >= 0 ? ' Wähl oben deine Rolle.' : ''));
 }
 
+// ---------- Zeilen: Kennungen, Streichen, Lieder ----------
+// Jede Zeile bekommt eine Kennung aus Rolle, Text und Vorkommen. So überstehen Streichungen und Lieder
+// kleine Änderungen an anderen Stellen im Text.
+var songs = [], songOf = {}, skipSet = {}, haveSong = {}, ed = null, SONGSTORE = 'stichwort.songs';
+function assignLineIds(){
+  var n = {};
+  lines.forEach(function(L){
+    if(L.type !== 'line') return;
+    var k = recKey(L);
+    n[k] = (n[k] || 0) + 1;
+    L.id = k + '#' + n[k];
+  });
+}
+function loadSongs(){
+  try{ songs = JSON.parse(localStorage.getItem(SONGSTORE) || '[]') || []; }catch(e){ songs = []; }
+}
+function saveSongs(){
+  if(demo) return;
+  try{ localStorage.setItem(SONGSTORE, JSON.stringify(songs, function(k, v){ return k === '_idx' ? undefined : v; })); }catch(e){}
+}
+function indexSongs(){
+  songOf = {}; skipSet = {};
+  if(demo) return;
+  (cfg.skips || []).forEach(function(id){ skipSet[id] = true; });
+  var byId = {};
+  lines.forEach(function(L, i){ if(L.id) byId[L.id] = i; });
+  songs.forEach(function(sg){
+    sg._idx = (sg.line_ids || []).map(function(id){ return byId[id]; })
+      .filter(function(i){ return i !== undefined; }).sort(function(a, b){ return a - b; });
+    sg._idx.forEach(function(i){ songOf[i] = sg; });
+  });
+}
+function isSkipped(i){ var L = lines[i]; return L.type === 'line' && !!skipSet[L.id]; }
+function editStatus(){
+  var nSkip = lines.filter(function(L){ return L.type === 'line' && skipSet[L.id]; }).length;
+  var live = songs.filter(function(sg){ return sg._idx && sg._idx.length; });
+  var withAudio = live.filter(function(sg){ return haveSong[sg.id]; }).length;
+  var t = nSkip ? nSkip + (nSkip === 1 ? ' Zeile' : ' Zeilen') + ' für dich gestrichen.' : 'Nichts gestrichen.';
+  if(live.length) t += ' ' + live.length + (live.length === 1 ? ' Lied' : ' Lieder') + ', ' + withAudio + ' davon mit Melodie.';
+  $('eStat').textContent = t;
+}
+function newId(){
+  if(window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, function(){ return (Math.random() * 16 | 0).toString(16); });
+}
+function audioMs(blob){
+  return new Promise(function(res){
+    var url = URL.createObjectURL(blob), a = new Audio(), t = setTimeout(done, 8000);
+    function done(){ clearTimeout(t); URL.revokeObjectURL(url); res(isFinite(a.duration) && a.duration > 0 ? Math.round(a.duration * 1000) : null); }
+    a.preload = 'metadata'; a.onloadedmetadata = done; a.onerror = done; a.src = url;
+  });
+}
+function extOfName(name, type){
+  var m = /\.([a-z0-9]{2,4})$/i.exec(name || '');
+  return m ? '.' + m[1].toLowerCase() : extOf(type);
+}
+function canEditSongs(){ return !acct || acct.admin; }
+
+// ----- Lied in der Probe -----
+function playSong(sg, tok, prev){
+  var r = run, idx = r.queue[r.pos];
+  r.curIdx = idx; r.heard = ''; r.hint = 0; r.phase = 'speaking'; r.song = sg;
+  if(prev >= 0) paintLine(prev);
+  sg._idx.forEach(function(i){ if(els[i]) paintLine(i); });
+  $('live').hidden = true;
+  setStatus('speaking', '♪ ' + (sg.title || 'Lied'));
+  updateProgress(); follow(idx);
+  idb('song', 'readonly', function(s){ return s.get(sg.id); }).then(function(o){
+    if(run !== r || r.tok !== tok) return;
+    var p = o && o.blob && o.blob.size ? playBlob(o.blob, false, sg.ms, 1)
+      : (toast('Für „' + (sg.title || 'dieses Lied') + '“ ist noch keine Melodie hinterlegt.'), wait(1500));
+    p.then(function(){ if(run === r && r.tok === tok) leaveSong(sg); });
+  });
+}
+function leaveSong(sg){
+  var r = run; if(!r) return;
+  sg._idx.forEach(function(i){ if(isMine(i)){ var st = state(i); st.done = true; st.hits = null; st.skipped = false; } });
+  r.song = null;
+  while(r.pos < r.queue.length && (songOf[r.queue[r.pos]] === sg || lines[r.queue[r.pos]].type !== 'line')) r.pos++;
+  sg._idx.forEach(function(i){ if(els[i]) paintLine(i); });
+  step();
+}
+
+// ----- Editor -----
+function editMsg(t){ $('eStatus').textContent = t || ''; }
+function openEdit(){
+  if(parseTimer){ clearTimeout(parseTimer); parseTimer = null; reparse(); }
+  ed = {mode:'skip', pick:-1, upFor:'', delArmed:''};
+  $('eTabs').hidden = !canEditSongs();
+  showView('editView');
+  renderEdit();
+}
+function closeEdit(){
+  stopRecAudio();
+  ed = null;
+  showView('setup');
+  refresh();
+}
+function renderEdit(){
+  $('eTabSkip').className = ed.mode === 'skip' ? 'on' : '';
+  $('eTabSong').className = ed.mode === 'song' ? 'on' : '';
+  $('eSongs').hidden = ed.mode !== 'song';
+  if(ed.mode === 'song') renderSongCards();
+  var html = '';
+  lines.forEach(function(L, i){
+    if(L.type === 'scene'){ html += '<div class="sc">' + esc(L.text) + '</div>'; return; }
+    if(L.type !== 'line') return;
+    html += '<button type="button" id="el' + i + '" data-i="' + i + '"></button>';
+  });
+  $('eList').innerHTML = html || '<p class="help">Noch kein Text.</p>';
+  lines.forEach(function(L, i){ if(L.type === 'line') paintEl(i); });
+  editHint();
+}
+function paintEl(i){
+  var el = $('el' + i); if(!el) return;
+  var L = lines[i], sg = songOf[i];
+  el.className = 'el' + (isMine(i) ? ' mine' : '') + (skipSet[L.id] ? ' skip' : '') + (sg ? ' song' : '') + (ed && ed.pick === i ? ' pick' : '');
+  el.innerHTML = '<span class="who">' + esc(L.label) + (isMine(i) ? ' · du' : '') + (sg && sg._idx[0] === i ? ' · ' + esc(sg.title || 'Lied') : '') +
+    '</span><span class="txt">' + esc(L.spoken) + '</span>';
+}
+function editHint(){
+  var n = lines.filter(function(L){ return L.type === 'line' && skipSet[L.id]; }).length;
+  if(ed.mode === 'skip'){
+    editMsg('Tippe Zeilen an, die du überspringen willst');
+    $('eCount').textContent = n + ' gestrichen';
+  } else {
+    editMsg(ed.pick >= 0 ? 'Jetzt die letzte Zeile des Lieds antippen' : 'Tippe die erste Zeile eines Lieds an');
+    var ns = songs.filter(function(sg){ return sg._idx && sg._idx.length; }).length;
+    $('eCount').textContent = ns + (ns === 1 ? ' Lied' : ' Lieder');
+  }
+}
+function toggleSkip(i){
+  var id = lines[i].id;
+  if(skipSet[id]) delete skipSet[id]; else skipSet[id] = true;
+  cfg.skips = Object.keys(skipSet); cfg.skipsDirty = true;
+  saveStore(); paintEl(i); editHint();
+  scheduleSync(3000);
+}
+function pickSongLine(i){
+  if(songOf[i]){
+    ed.pick = -1;
+    var card = $('sg-' + songOf[i].id);
+    if(card){ card.scrollIntoView({block:'center'}); var inp = card.querySelector('input'); if(inp) inp.focus(); }
+    renderEdit();
+    return;
+  }
+  if(ed.pick < 0){ ed.pick = i; paintEl(i); editHint(); return; }
+  var a = Math.min(ed.pick, i), b = Math.max(ed.pick, i), ids = [];
+  for(var k = a; k <= b; k++){
+    if(lines[k].type !== 'line') continue;
+    if(songOf[k]){ ed.pick = -1; renderEdit(); editMsg('Da liegt schon ein Lied dazwischen.'); return; }
+    ids.push(lines[k].id);
+  }
+  var w = lines[a].spoken.split(' ');
+  var sg = {id:newId(), title:w.slice(0, 4).join(' ') + (w.length > 4 ? ' …' : ''), line_ids:ids, path:null, ms:null};
+  songs.push(sg);
+  ed.pick = -1;
+  indexSongs();
+  persistSong(sg).then(function(){ renderEdit(); editMsg('Lied angelegt. Jetzt die Melodie hochladen.'); });
+  renderEdit();
+}
+function renderSongCards(){
+  var live = songs.filter(function(sg){ return sg._idx && sg._idx.length; }).sort(function(x, y){ return x._idx[0] - y._idx[0]; });
+  if(!live.length){ $('eSongs').innerHTML = '<p class="help">Noch keine Lieder. Tippe unten die erste und dann die letzte Zeile eines Lieds an.</p>'; return; }
+  $('eSongs').innerHTML = live.map(function(sg){
+    var has = haveSong[sg.id], len = sg.ms ? Math.floor(sg.ms / 60000) + ':' + ('0' + Math.round(sg.ms / 1000) % 60).slice(-2) : '';
+    return '<div class="sg" id="sg-' + sg.id + '">' +
+      '<label class="opt">Titel<input type="text" data-title="' + sg.id + '" value="' + esc(sg.title || '') + '"></label>' +
+      '<small>' + sg._idx.length + (sg._idx.length === 1 ? ' Zeile' : ' Zeilen') + ' · Melodie: ' + (has ? 'hinterlegt' + (len ? ' (' + len + ')' : '') : 'fehlt noch') + '</small>' +
+      '<div class="row"><button type="button" data-act="up" data-id="' + sg.id + '">' + (has ? 'Melodie ersetzen' : 'Melodie hochladen') + '</button>' +
+      (has ? '<button type="button" data-act="play" data-id="' + sg.id + '">Anhören</button>' : '') +
+      '<button type="button" data-act="del" data-id="' + sg.id + '">' + (ed.delArmed === sg.id ? 'Wirklich löschen?' : 'Löschen') + '</button></div></div>';
+  }).join('');
+}
+function songById(id){ return songs.filter(function(sg){ return sg.id === id; })[0]; }
+async function persistSong(sg){
+  sg.updated_at = new Date().toISOString();
+  if(acct && acct.admin && prod && sb){
+    var r = await sb.from('songs').upsert({id:sg.id, production_id:prod.id, title:sg.title || null, line_ids:sg.line_ids,
+      path:sg.path || null, ms:sg.ms || null, updated_at:sg.updated_at}).select('updated_at').single();
+    if(r.error){ sg.dirty = true; if(ed) editMsg('Server gerade nicht erreichbar, auf dem Handy ist es gespeichert.'); }
+    else { sg.dirty = false; sg.updated_at = r.data.updated_at; }
+  } else sg.dirty = true;
+  saveSongs(); indexSongs();
+}
+async function uploadSongAudio(sg, file){
+  var type = (file.type || '').split(';')[0];
+  if(type && !/^audio\//.test(type)){ editMsg('Das ist keine Audiodatei.'); return; }
+  if(!type) type = 'audio/mpeg';
+  if(file.size > 30 * 1048576){ editMsg('Die Datei ist größer als 30 MB. Bitte eine kleinere, zum Beispiel als MP3.'); return; }
+  editMsg('Lade Melodie …');
+  var blob = new Blob([file], {type:type});
+  sg.ms = await audioMs(blob);
+  var oldPath = sg.path, path = (prod ? prod.id : 'lokal') + '/song/' + sg.id + '-' + Date.now() + extOfName(file.name, type);
+  if(acct && acct.admin && prod && sb){
+    var up = await sb.storage.from('audio').upload(path, blob, {upsert:true, contentType:type});
+    if(up.error){ editMsg('Hochladen ging nicht (' + errText(up.error) + '). Auf diesem Handy ist sie gespeichert.'); sg.audioDirty = true; }
+    else { sg.audioDirty = false; if(oldPath) sb.storage.from('audio').remove([oldPath]); }
+  } else sg.audioDirty = true;
+  sg.path = path;
+  await idb('song', 'readwrite', function(s){ return s.put({blob:blob, path:path}, sg.id); });
+  haveSong[sg.id] = true;
+  await persistSong(sg);
+  if(ed){ renderSongCards(); editMsg('Melodie gespeichert.'); }
+}
+async function deleteSong(sg){
+  songs = songs.filter(function(x){ return x !== sg; });
+  if(acct && acct.admin && prod && sb && !sg.dirty){
+    var d = await sb.from('songs').delete().eq('id', sg.id);
+    if(!d.error && sg.path) await sb.storage.from('audio').remove([sg.path]);
+    if(d.error){ cfg.songDel = (cfg.songDel || []).concat([{id:sg.id, path:sg.path}]); saveStore(); }
+  }
+  await idb('song', 'readwrite', function(s){ return s.delete(sg.id); });
+  delete haveSong[sg.id];
+  saveSongs(); indexSongs();
+  if(ed){ renderEdit(); editMsg('Lied gelöscht. Die Zeilen sind wieder normale Zeilen.'); }
+}
+function playSongPreview(sg){
+  stopRecAudio();
+  idb('song', 'readonly', function(s){ return s.get(sg.id); }).then(function(o){
+    if(!o || !o.blob) return;
+    var url = URL.createObjectURL(o.blob), a = new Audio(url);
+    recAudio = a;
+    a.onended = a.onerror = function(){ URL.revokeObjectURL(url); if(recAudio === a) recAudio = null; };
+    var p = a.play(); if(p && p.catch) p.catch(function(){});
+    editMsg('Spielt ab. Nochmal „Anhören“ stoppt.');
+  });
+}
+
+// ----- Abgleich: Lieder und Streichungen -----
+async function syncSongs(st){
+  var r = await sb.from('songs').select('id,title,line_ids,path,ms,updated_at').eq('production_id', prod.id);
+  if(r.error) throw r.error;
+  if(acct.admin){
+    // Offline gelöschte Lieder nachholen, offline angelegte hochladen.
+    var dels = cfg.songDel || [];
+    cfg.songDel = [];
+    for(var i = 0; i < dels.length; i++){
+      var d = await sb.from('songs').delete().eq('id', dels[i].id);
+      if(d.error) cfg.songDel.push(dels[i]); else if(dels[i].path) await sb.storage.from('audio').remove([dels[i].path]);
+    }
+    saveStore();
+    for(var j = 0; j < songs.length; j++){
+      var sg = songs[j];
+      if(sg.audioDirty){
+        var o = await idb('song', 'readonly', function(s){ return s.get(sg.id); });
+        if(o && o.blob){
+          var path = prod.id + '/song/' + sg.id + '-' + Date.now() + extOf(o.blob.type);
+          var up = await sb.storage.from('audio').upload(path, o.blob, {upsert:true, contentType:(o.blob.type || 'audio/mpeg').split(';')[0]});
+          if(!up.error){ sg.path = path; sg.audioDirty = false; o.path = path; await idb('song', 'readwrite', function(s){ return s.put(o, sg.id); }); st.up++; }
+          else st.fail++;
+        }
+      }
+      if(sg.dirty) await persistSong(sg);
+    }
+    r = await sb.from('songs').select('id,title,line_ids,path,ms,updated_at').eq('production_id', prod.id);
+    if(r.error) throw r.error;
+  }
+  var keepLocal = acct.admin ? songs.filter(function(sg){ return sg.dirty; }) : [];
+  songs = r.data.map(function(x){ return {id:x.id, title:x.title, line_ids:x.line_ids || [], path:x.path, ms:x.ms, updated_at:x.updated_at}; })
+    .concat(keepLocal.filter(function(sg){ return !r.data.some(function(x){ return x.id === sg.id; }); }));
+  var ids = {};
+  songs.forEach(function(sg){ ids[sg.id] = true; });
+  // Melodien laden, die fehlen oder ersetzt wurden.
+  await pool(songs.filter(function(sg){ return sg.path; }), 2, async function(sg){
+    var o = haveSong[sg.id] ? await idb('song', 'readonly', function(s){ return s.get(sg.id); }) : null;
+    if(o && o.path === sg.path) return;
+    var dl = await sb.storage.from('audio').download(sg.path);
+    if(dl.error || !dl.data){ st.fail++; return; }
+    if(await idb('song', 'readwrite', function(s){ return s.put({blob:dl.data, path:sg.path}, sg.id); })){ haveSong[sg.id] = true; st.down++; }
+  });
+  // Melodien gelöschter Lieder wegräumen.
+  for(var hk in haveSong){ if(!ids[hk]){ await idb('song', 'readwrite', function(s){ return s.delete(hk); }); delete haveSong[hk]; } }
+  saveSongs(); indexSongs();
+}
+async function syncSkips(){
+  var r = await sb.from('skips').select('line_ids,updated_at').eq('production_id', prod.id).eq('email', acct.email).maybeSingle();
+  if(r.error) return;
+  if(cfg.skipsDirty){
+    var u = await sb.from('skips').upsert({production_id:prod.id, email:acct.email, line_ids:cfg.skips || [], updated_at:new Date().toISOString()})
+      .select('updated_at').single();
+    if(!u.error){ cfg.skipsDirty = false; cfg.skipsAt = u.data.updated_at; }
+  } else if(r.data && r.data.updated_at !== cfg.skipsAt){
+    cfg.skips = r.data.line_ids || []; cfg.skipsAt = r.data.updated_at;
+  }
+  saveStore(); indexSongs();
+}
+
+// ----- Demo-Stimmen (Admin) -----
+var DEMO_VOICE = {PEPE:'Puck', SALLY:'Leda', BODO:'Algenib'};
+var DEMO_STYLE = {PEPE:'mit starkem italienischem Akzent, aufgebracht und theatralisch', SALLY:'beschwichtigend, warm', BODO:'tief und brummig'};
+function demoUrl(h){ return SB_URL + '/storage/v1/object/public/demo/' + h + '.wav'; }
+async function makeDemoVoices(){
+  if(!acct || !acct.admin || !sb) return;
+  var key = $('gkey').value.trim();
+  if(!key){ acctMsg('Trag zuerst deinen Gemini-Schlüssel unter „Stimmen der anderen“ ein (Gemini-Stimmen auswählen).'); return; }
+  var jobs = parseScript(DEMO_TEXT).lines.filter(function(L){ return L.type === 'line' && L.roles[0] !== 'CHARLY'; });
+  $('aDemoGo').disabled = true;
+  var done = 0, stop = '';
+  for(var i = 0; i < jobs.length && !stop; i++){
+    var L = jobs[i], who = L.roles[0];
+    acctMsg('Demo-Stimme ' + (i + 1) + ' von ' + jobs.length + ' wird erzeugt …');
+    var job = {text:L.spoken, voice:DEMO_VOICE[who] || 'Kore', style:[DEMO_STYLE[who], L.style].filter(Boolean).join(', ')};
+    try{
+      var blob;
+      try{ blob = await synthLine(job, key, true); }
+      catch(e){ if(e.status === 400) blob = await synthLine(job, key, false); else throw e; }
+      var up = await sb.storage.from('demo').upload((await sha(recKey(L))) + '.wav', blob, {upsert:true, contentType:'audio/wav'});
+      if(up.error) throw up.error;
+      done++;
+    }catch(e){ stop = errText(e); }
+    if(!stop && i < jobs.length - 1) await sleep(4000);
+  }
+  $('aDemoGo').disabled = false;
+  acctMsg(stop ? 'Abgebrochen nach ' + done + ' von ' + jobs.length + ': ' + stop
+    : 'Demo-Stimmen sind fertig. Probier es aus mit „Demo ansehen“.');
+}
+
 // ---------- Server: Jans Supabase in Frankfurt ----------
 // Der Schlüssel ist öffentlich gedacht. Wer was sehen darf, entscheidet die Datenbank selbst (Mitgliederliste).
 var SB_URL = 'https://fsyhjtgkmvtzhrardkwk.supabase.co', SB_KEY = 'sb_publishable_3FDHqv1geUoj9nKGggNW1w_laPF_BCT';
@@ -1778,7 +2151,7 @@ async function pool(items, n, fn){
   await Promise.all(ws);
 }
 function showView(id){
-  ['setup', 'login', 'stage', 'recView'].forEach(function(v){ $(v).hidden = v !== id; });
+  ['setup', 'login', 'stage', 'recView', 'editView'].forEach(function(v){ $(v).hidden = v !== id; });
   window.scrollTo(0, 0);
 }
 function acctMsg(t){ $('aMsg').textContent = t || ''; $('aMsg').hidden = !t; }
@@ -1872,6 +2245,7 @@ function renderAcct(){
   $('aIn').hidden = on || !sb;
   if(!on) $('aPwBox').hidden = true;
   $('aMembers').hidden = !(on && acct.admin);
+  $('aDemoGen').hidden = !(on && acct.admin);
   $('packStep').hidden = on;
   $('rhelp').textContent = on
     ? 'Sprich deine Zeilen selbst ein. Beim Abgleichen gehen die Aufnahmen auf Jans Server, und alle anderen hören dann dich statt einer Computerstimme. Aufnahmen haben immer Vorrang.'
@@ -1953,6 +2327,8 @@ function sync(){
       applyServerText();
       await syncRecs(st);
       await syncVoices(st);
+      await syncSongs(st);
+      await syncSkips();
       lastSync = Date.now();
       var tkr = textKeys().r, nr = Object.keys(haveRec).filter(function(k){ return tkr[k]; }).length;
       var parts = ['Abgeglichen um ' + new Date().toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) + '.'];
@@ -2103,8 +2479,7 @@ var DEMO_TEXT = [
   'BODO: (brummt) Ja, habt euch wieder lieb.',
   'PEPE: Mamma mia! Unsere einzige Sinn im Leben war es die Leuten immer ein Stück mehr zu verkaufen und was hat es uns gebracht – niente.'
 ].join('\n');
-// Jans Aufnahmen der anderen Rollen, in der Reihenfolge ihrer Zeilen. Fehlt eine, spricht die Gerätestimme.
-var DEMO_FILES = [];
+// Die Stimmen der anderen Rollen liegen öffentlich in Jans Supabase (Bucket „demo“). Fehlt eine, spricht die Gerätestimme.
 var DEMO_AUDIO = {};
 var MAILTO = 'mailto:janheissler@live.de?subject=' + encodeURIComponent('Stichwort: Ich bin dabei') +
   '&body=' + encodeURIComponent('Hallo Jan,\n\nich habe mir die Demo angeschaut und bin dabei. Schick mir den Zugang bitte an die Adresse, von der diese Mail kommt.\n\nViele Grüße\n');
@@ -2119,8 +2494,11 @@ function startDemo(){
   Object.assign(cfg, {role:'CHARLY', vis:'voll', cue:'voll', tol:0.6, rate:1, mic:true, vmode:'geraet', sceneSig:'', sceneOn:[]});
   reparse();
   DEMO_AUDIO = {};
-  var n = 0;
-  lines.forEach(function(L, i){ if(L.type === 'line' && !isMine(i)){ if(DEMO_FILES[n]) DEMO_AUDIO[recKey(L)] = DEMO_FILES[n]; n++; } });
+  lines.forEach(function(L, i){
+    if(L.type !== 'line' || isMine(i)) return;
+    var k = recKey(L);
+    sha(k).then(function(h){ DEMO_AUDIO[k] = demoUrl(h); });
+  });
   showView('none');
   demoCard(0);
 }
@@ -2144,8 +2522,7 @@ function demoCard(n){
      b:[['big', 'Runde 2 starten', function(){ demoRun(2); }], ['link', 'Direkt zum Schluss', function(){ demoCard(3); }]]},
     {t:'So souffliert die App',
      x:'<p>Bei Stille zeigt sie dir die ersten Wörter, mit „Hänger“ den ganzen Satz. Am Ende siehst du, wo es noch hakt.</p>' +
-       '<p>' + (DEMO_FILES.length ? 'Die Stimmen eben hat Jan eingesprochen. ' : '') +
-       'Wenn alle ihre Zeilen selbst einsprechen, probt ihr zusammen, auch allein zu Hause. Eure Aufnahmen liegen nur auf Jans eigenem Server, nicht bei Google &amp; Co.</p>',
+       '<p>Lieder spielen ihre Melodie, und Passagen ohne dich streichst du dir einfach weg. Wenn alle ihre Zeilen selbst einsprechen, probt ihr zusammen, auch allein zu Hause. Eure Aufnahmen liegen nur auf Jans eigenem Server, nicht bei Google &amp; Co.</p>',
      b:[['mail', 'Ich bin dabei'], ['sec', 'Schon eingeladen? Anmelden', function(){ endDemo('login'); }], ['link', 'Demo nochmal', function(){ demoCard(1); }]]}
   ][n];
   $('dStep').textContent = 'Demo · ' + (n + 1) + ' von 4';
@@ -2287,6 +2664,39 @@ $('srLocal').onclick = installLocalSR;
 $('lForm').addEventListener('submit', doLogin);
 $('lDemo').onclick = startDemo;
 $('aDemo').onclick = startDemo;
+$('aDemoGo').onclick = makeDemoVoices;
+$('eGo').onclick = openEdit;
+$('eDone').onclick = closeEdit;
+$('eTabSkip').onclick = function(){ ed.mode = 'skip'; ed.pick = -1; renderEdit(); };
+$('eTabSong').onclick = function(){ ed.mode = 'song'; ed.pick = -1; renderEdit(); };
+$('eList').addEventListener('click', function(e){
+  var b = e.target.closest ? e.target.closest('button[data-i]') : null;
+  if(!b || !ed) return;
+  var i = parseInt(b.dataset.i, 10);
+  if(ed.mode === 'skip') toggleSkip(i); else pickSongLine(i);
+});
+$('eSongs').addEventListener('click', function(e){
+  var b = e.target.closest ? e.target.closest('button[data-act]') : null;
+  if(!b || !ed) return;
+  var sg = songById(b.dataset.id); if(!sg) return;
+  if(b.dataset.act === 'up'){ ed.upFor = sg.id; $('eFile').click(); }
+  else if(b.dataset.act === 'play'){ if(recAudio){ stopRecAudio(); editMsg(''); } else playSongPreview(sg); }
+  else if(b.dataset.act === 'del'){
+    if(ed.delArmed !== sg.id){ ed.delArmed = sg.id; renderSongCards(); setTimeout(function(){ if(ed && ed.delArmed === sg.id){ ed.delArmed = ''; renderSongCards(); } }, 4000); return; }
+    ed.delArmed = ''; deleteSong(sg);
+  }
+});
+$('eSongs').addEventListener('change', function(e){
+  var id = e.target.dataset && e.target.dataset.title; if(!id) return;
+  var sg = songById(id); if(!sg) return;
+  sg.title = e.target.value.trim();
+  persistSong(sg).then(function(){ if(ed) renderEdit(); });
+});
+$('eFile').onchange = function(){
+  var f = this.files && this.files[0]; this.value = '';
+  var sg = ed && songById(ed.upFor);
+  if(f && sg) uploadSongAudio(sg, f);
+};
 $('lJoin').href = MAILTO;
 $('lLocal').onclick = function(){
   try{ localStorage.setItem(LOCALFLAG, '1'); }catch(e){}
@@ -2326,12 +2736,15 @@ if(synth){
   if(synth.addEventListener) synth.addEventListener('voiceschanged', loadVoices);
 }
 loadStore();
+loadSongs();
 supportNote();
 reparse();
 Promise.all([
   idb('audio', 'readonly', function(s){ return s.getAllKeys(); }),
-  idb('rec', 'readonly', function(s){ return s.getAllKeys(); })
+  idb('rec', 'readonly', function(s){ return s.getAllKeys(); }),
+  idb('song', 'readonly', function(s){ return s.getAllKeys(); })
 ]).then(function(r){
+  (Array.isArray(r[2]) ? r[2] : []).forEach(function(k){ haveSong[k] = true; });
   (Array.isArray(r[0]) ? r[0] : []).forEach(function(k){ haveKeys[k] = true; });
   (Array.isArray(r[1]) ? r[1] : []).forEach(function(k){ haveRec[k] = true; });
   refresh();
