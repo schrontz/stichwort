@@ -5,10 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#14121f">
 <title>Stichwort Textlernhilfe</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Bricolage+Grotesque:opsz,wght@12..96,500..800&display=swap" rel="stylesheet">
+<meta name="robots" content="noindex">
+<!-- Alles kommt aus diesem Repo: keine Schriften oder Bibliotheken von fremden Servern. -->
+<script src="vendor/supabase-2.120.0.js"></script>
 <style>
+@font-face{font-family:"Atkinson Hyperlegible";font-style:normal;font-weight:400;font-display:swap;src:url(fonts/atkinson-hyperlegible-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Atkinson Hyperlegible";font-style:normal;font-weight:700;font-display:swap;src:url(fonts/atkinson-hyperlegible-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Atkinson Hyperlegible";font-style:italic;font-weight:400;font-display:swap;src:url(fonts/atkinson-hyperlegible-latin-400-italic.woff2) format("woff2")}
+@font-face{font-family:"Bricolage Grotesque";font-style:normal;font-weight:200 800;font-display:swap;src:url(fonts/bricolage-grotesque-latin-opsz-normal.woff2) format("woff2-variations"),url(fonts/bricolage-grotesque-latin-opsz-normal.woff2) format("woff2")}
 /* Layout: eine schmale Spalte wie ein Soufflierbuch. Oben klebt der Status, unten die vier Knöpfe,
    dazwischen läuft der Text durch. Farben nach Bühnenlicht: Kongoblau als Akzent, Bernstein fürs Stichwort. */
 :root{
@@ -99,7 +103,7 @@ textarea{width:100%;min-height:230px;resize:vertical;background:var(--surface);b
 .scene.none span{color:var(--muted)}
 .opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px 18px}
 .opt{display:flex;flex-direction:column;gap:4px;font-size:.9rem;color:var(--muted)}
-select,input[type=password]{width:100%;background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:10px 12px;color:var(--ink);font-size:1rem}
+select,input[type=password],input[type=email],input[type=text]{width:100%;background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:10px 12px;color:var(--ink);font-size:1rem}
 .note{margin:0;font-size:.9rem;color:var(--muted);border-left:3px solid var(--cue);padding:2px 0 2px 12px}
 .sub{display:flex;flex-direction:column;gap:12px}
 .sec{border:1.5px solid var(--accent);background:none;color:var(--accent);border-radius:10px;padding:11px 16px;font-weight:700}
@@ -176,22 +180,74 @@ details summary{cursor:pointer;color:var(--accent);padding:4px 0}
 .rl .row button.recb{background:var(--miss);border-color:var(--miss);color:#fff}
 .rl .row button:disabled{opacity:.35;cursor:not-allowed}
 .rl .row small{color:var(--muted);font-variant-numeric:tabular-nums}
+
+/* ---------- Anmeldung, Ensemble, Demo ---------- */
+.lform{display:flex;flex-direction:column;gap:12px}
+.ablock{display:inline-block;text-decoration:none;text-align:center}
+textarea[readonly]{opacity:.85}
+.mlist{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.mrow{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:8px 12px;font-size:.92rem;overflow-wrap:anywhere}
+.mrow small{color:var(--muted)}
+.dcard{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center;padding:16px;background:rgba(10,8,20,.55)}
+.dcard[hidden]{display:none}
+.dbox{width:100%;max-width:560px;background:var(--bg);color:var(--ink);border-radius:16px;padding:22px 20px 18px;display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+.dbox h3{font-family:var(--display);font-size:1.45rem;line-height:1.15;margin:0}
+.dbox p{margin:0}
+.dbox .say{background:var(--cue-bg);border-left:4px solid var(--cue);padding:8px 12px;border-radius:0 8px 8px 0;font-weight:700}
+.dbtns{display:flex;flex-direction:column;gap:8px;padding-top:4px}
+.dbtns .big,.dbtns .sec{width:100%;text-align:center;text-decoration:none}
+.dbtns .link{align-self:center}
+@media (min-width:700px){.dcard{align-items:center}}
 </style>
 </head>
 <body>
 
-<main id="setup" class="view">
+<main id="setup" class="view" hidden>
   <header class="mast">
     <p class="eyebrow">Textlernhilfe fürs Theater</p>
     <h1>Stich<span>wort</span></h1>
     <p class="lede">Die App spricht die anderen Rollen, du sprichst deine. Sie hört zu und merkt sich, wo es hakt.</p>
   </header>
 
+  <section class="step" id="acct">
+    <h2>Ensemble</h2>
+    <p id="aWho" class="help"></p>
+    <p id="aSync" class="help"></p>
+    <div class="row">
+      <button id="aSyncGo" class="sec" type="button">Jetzt abgleichen</button>
+      <button id="aPw" class="link" type="button">Passwort ändern</button>
+      <button id="aOut" class="link" type="button">Abmelden</button>
+      <button id="aIn" class="link" type="button">Anmelden</button>
+      <button id="aDemo" class="link" type="button">Demo ansehen</button>
+    </div>
+    <div id="aPwBox" class="sub" hidden>
+      <label class="opt" for="aPwNew">Neues Passwort (mindestens 8 Zeichen)
+        <input id="aPwNew" type="password" autocomplete="new-password">
+      </label>
+      <div class="row"><button id="aPwSave" class="sec" type="button">Passwort speichern</button></div>
+    </div>
+    <details id="aMembers" hidden>
+      <summary>Mitglieder verwalten</summary>
+      <p class="help">Wer hier steht, sieht Text und Aufnahmen. Das Konto legst du zusätzlich im Supabase-Dashboard an (Authentication, Users, Add user, mit Passwort und „Auto Confirm“).</p>
+      <div id="mList" class="mlist"></div>
+      <label class="opt" for="mEmail">E-Mail
+        <input id="mEmail" type="email" autocomplete="off">
+      </label>
+      <label class="opt" for="mName">Name (optional)
+        <input id="mName" type="text" autocomplete="off">
+      </label>
+      <div class="row"><button id="mAdd" class="sec" type="button">Hinzufügen</button></div>
+    </details>
+    <p id="aMsg" class="note" hidden></p>
+  </section>
+
   <section class="step">
     <h2>Dein Text</h2>
+    <p id="tStat" class="help" hidden></p>
+    <div id="tAdmin" class="row" hidden><button id="tUp" class="sec" type="button">Text für alle speichern</button></div>
     <p class="help">Ein Einsatz pro Zeile im Format <code>ROLLE: Text</code>. Was in Klammern steht, gilt als Regieanweisung und wird weder gesprochen noch abgefragt. Zeilen, die mit „Szene“ beginnen, teilen den Text in Szenen.</p>
     <textarea id="text" spellcheck="false" aria-label="Stücktext"></textarea>
-    <div class="row">
+    <div class="row" id="tTools">
       <button id="pick" class="link" type="button">Textdatei laden</button>
       <button id="example" class="link" type="button">Beispielszene laden</button>
       <button id="clear" class="link" type="button">Feld leeren</button>
@@ -251,6 +307,7 @@ details summary{cursor:pointer;color:var(--accent);padding:4px 0}
       </label>
     </div>
     <p id="support" class="note"></p>
+    <div class="row"><button id="srLocal" class="sec" type="button" hidden>Deutsches Sprachpaket laden (einmalig)</button></div>
   </section>
 
   <section class="step">
@@ -262,24 +319,25 @@ details summary{cursor:pointer;color:var(--accent);padding:4px 0}
       </select>
     </label>
     <div id="gbox" class="sub" hidden>
-      <label class="opt" for="gkey">Dein Gemini-API-Schlüssel
+      <label class="opt gmake" for="gkey">Dein Gemini-API-Schlüssel
         <input id="gkey" type="password" autocomplete="off" spellcheck="false">
       </label>
-      <p class="help">Der Schlüssel liegt nur in diesem Browser. Beim Erzeugen geht der Text der anderen Rollen an Google. Fertige Stimmen bleiben auf dem Gerät und brauchen danach kein Netz mehr.</p>
-      <label class="opt" for="gmodel">Modell
+      <p class="help gmake">Der Schlüssel liegt nur in diesem Browser. Beim Erzeugen geht der Text der anderen Rollen an Google. Fertige Stimmen bleiben auf dem Gerät und brauchen danach kein Netz mehr.</p>
+      <p class="help gmember" hidden>Die Gemini-Stimmen erzeugt Jan einmal für alle. Sie kommen beim Abgleichen automatisch auf dein Handy.</p>
+      <label class="opt gmake" for="gmodel">Modell
         <select id="gmodel">
           <option value="gemini-3.8-flash-tts">Flash TTS (klingt besser)</option>
           <option value="gemini-3.8-flash-lite-tts">Flash-Lite TTS (schneller)</option>
         </select>
       </label>
-      <label class="chk"><input id="gall" type="checkbox"><span>Alle Rollen in allen Szenen vertonen, auch deine eigenen Zeilen. Das brauchst du, wenn die Stimmen im Probenpaket für andere mitgehen sollen.</span></label>
-      <details>
+      <label class="chk gmake"><input id="gall" type="checkbox"><span>Alle Rollen in allen Szenen vertonen, auch deine eigenen Zeilen. Das brauchst du, wenn die Stimmen für die anderen mitgehen sollen.</span></label>
+      <details class="gmake">
         <summary>Stimmen den Rollen zuweisen</summary>
         <div id="vlist" class="vlist"></div>
       </details>
       <p id="gstat" class="help"></p>
       <div class="meter"><div id="gfill"></div></div>
-      <div class="row">
+      <div class="row gmake">
         <button id="ggen" class="sec" type="button">Fehlende Stimmen erzeugen</button>
         <button id="gclear" class="link" type="button">Gespeicherte Stimmen löschen</button>
       </div>
@@ -289,12 +347,12 @@ details summary{cursor:pointer;color:var(--accent);padding:4px 0}
 
   <section class="step">
     <h2>Eigene Aufnahmen</h2>
-    <p class="help">Sprich deine Zeilen selbst ein. Wer dein Probenpaket lädt, hört dann dich statt einer Computerstimme. Aufnahmen haben immer Vorrang vor Gemini- und Gerätestimme.</p>
+    <p id="rhelp" class="help">Sprich deine Zeilen selbst ein. Wer dein Probenpaket lädt, hört dann dich statt einer Computerstimme. Aufnahmen haben immer Vorrang vor Gemini- und Gerätestimme.</p>
     <p id="rstat" class="help"></p>
     <div class="row"><button id="rgo" class="sec" type="button">Meine Zeilen einsprechen</button></div>
   </section>
 
-  <section class="step">
+  <section class="step" id="packStep">
     <h2>Probenpaket</h2>
     <p class="help">Packt alles in eine Datei, die du per Messenger oder Mail weitergibst. Dein API-Schlüssel kommt nicht mit. Wer das Paket lädt, braucht für die enthaltenen Stimmen keinen eigenen Schlüssel.</p>
     <div class="sub">
@@ -318,6 +376,49 @@ details summary{cursor:pointer;color:var(--accent);padding:4px 0}
     <button id="start" class="big" type="button">Probe starten</button>
   </div>
 </main>
+
+<main id="login" class="view" hidden>
+  <header class="mast">
+    <p class="eyebrow">Textlernhilfe fürs Theater</p>
+    <h1>Stich<span>wort</span></h1>
+    <p class="lede">Die App spricht die anderen Rollen, du sprichst deine. Sie hört zu und merkt sich, wo es hakt.</p>
+  </header>
+  <section class="step">
+    <h2>Anmelden</h2>
+    <p class="help">Mit deiner E-Mail-Adresse und dem Passwort, das du von Jan bekommen hast.</p>
+    <form id="lForm" class="lform">
+      <label class="opt" for="lEmail">E-Mail
+        <input id="lEmail" type="email" autocomplete="username" required>
+      </label>
+      <label class="opt" for="lPass">Passwort
+        <input id="lPass" type="password" autocomplete="current-password" required>
+      </label>
+      <button id="lGo" class="big" type="submit">Anmelden</button>
+    </form>
+    <p id="lMsg" class="note" hidden></p>
+  </section>
+  <section class="step">
+    <h2>Noch nicht dabei?</h2>
+    <p class="help">Schau dir in zwei Minuten an, wie die App funktioniert.</p>
+    <div class="row">
+      <button id="lDemo" class="sec" type="button">Demo ansehen</button>
+      <a id="lJoin" class="sec ablock" href="#">Ich bin dabei</a>
+    </div>
+  </section>
+  <section class="step">
+    <p class="help">Datenschutz: Text und Aufnahmen liegen auf Jans eigenem Server in Frankfurt (Supabase), die App selbst auf GitHub. Wer nicht freigeschaltet ist, sieht nichts davon.</p>
+    <div class="row"><button id="lLocal" class="link" type="button">Ohne Konto weiter, alles bleibt nur auf diesem Gerät</button></div>
+  </section>
+</main>
+
+<div id="demoCard" class="dcard" hidden role="dialog" aria-modal="true" aria-labelledby="dTitle">
+  <div class="dbox">
+    <p class="eyebrow" id="dStep"></p>
+    <h3 id="dTitle"></h3>
+    <div id="dText"></div>
+    <div id="dBtns" class="dbtns"></div>
+  </div>
+</div>
 
 <div id="stage" class="view" hidden>
   <header class="top">
@@ -626,7 +727,8 @@ var synth = window.speechSynthesis;
 var PITCH = [1, 0.7, 1.35, 0.85, 1.2, 0.6];
 
 var cfg = {role:'', vis:'initialen', cue:'voll', tol:0.75, rate:1, mic:true,
-           vmode:'geraet', model:'gemini-3.8-flash-tts', voices:{}, sceneSig:'', sceneOn:[]};
+           vmode:'geraet', model:'gemini-3.8-flash-tts', voices:{}, sceneSig:'', sceneOn:[],
+           recDel:[], serverAt:'', serverHash:''};
 var lines = [], roles = [], scenes = [], sceneSel = {}, lineState = {}, els = {};
 var run = null, activeRec = null, speakStop = null, speakSeq = 0, voices = [], wake = null, toastTimer = null;
 var haveKeys = {}, haveRec = {}, gen = null, clearArmed = 0, rec = null, pending = null, recAudio = null;
@@ -647,6 +749,7 @@ function loadStore(){
   $('gbox').hidden = cfg.vmode !== 'gemini';
 }
 function saveStore(){
+  if(demo) return; // Die Demo fasst deine echten Einstellungen nicht an.
   cfg.sceneSig = cfg.role + '|' + scenes.length;
   cfg.sceneOn = Object.keys(sceneSel).filter(function(k){ return sceneSel[k]; }).map(Number);
   try{ localStorage.setItem(STORE, JSON.stringify({text:$('text').value, cfg:cfg})); }catch(e){}
@@ -741,11 +844,34 @@ function supportNote(){
     $('mic').value = '0'; $('mic').disabled = true;
   } else if(!window.isSecureContext){
     parts.push('Das Mikrofon geht nur über https, zum Beispiel auf GitHub Pages. Aus einer lokal geöffneten Datei heraus bleibt es stumm.');
+  } else if(localSR === 'available'){
+    parts.push('Die Spracherkennung läuft auf deinem Gerät. Was du sagst, verlässt das Handy nicht.');
+  } else if(localSR === 'downloadable' || localSR === 'downloading'){
+    parts.push('Die Spracherkennung läuft gerade über Google: Chrome schickt die Aufnahme zum Erkennen an Google. Mit dem deutschen Sprachpaket bleibt alles auf dem Gerät.');
   } else {
-    parts.push('Spracherkennung ist verfügbar. Chrome schickt die Aufnahme zum Erkennen an Google und braucht dafür Internet.');
+    parts.push('Spracherkennung ist verfügbar. Chrome schickt die Aufnahme zum Erkennen an Google und braucht dafür Internet. Eine Erkennung direkt auf dem Gerät bietet dieser Browser für Deutsch nicht an.');
   }
   if(!synth) parts.push('Keine Sprachausgabe in diesem Browser: Ohne Gemini-Stimmen erscheinen die anderen Rollen nur als Text.');
   $('support').textContent = parts.join(' ');
+  $('srLocal').hidden = !(SR && window.isSecureContext && (localSR === 'downloadable' || localSR === 'downloading'));
+  $('srLocal').disabled = localSR === 'downloading';
+  $('srLocal').textContent = localSR === 'downloading' ? 'Sprachpaket wird geladen …' : 'Deutsches Sprachpaket laden (einmalig)';
+}
+// Spracherkennung auf dem Gerät, wenn Chrome das für Deutsch anbietet.
+var localSR = 'none', SR_OPTS = {langs:['de-DE'], processLocally:true};
+function checkLocalSR(){
+  if(!SR || typeof SR.available !== 'function') return Promise.resolve();
+  return Promise.resolve(SR.available(SR_OPTS)).then(function(s){ localSR = s || 'none'; }, function(){ localSR = 'none'; })
+    .then(supportNote);
+}
+function installLocalSR(){
+  if(!SR || typeof SR.install !== 'function') return;
+  localSR = 'downloading'; supportNote();
+  Promise.resolve(SR.install(SR_OPTS)).then(function(ok){ return ok ? checkLocalSR() : (localSR = 'downloadable'); },
+    function(){ localSR = 'downloadable'; }).then(function(){
+      supportNote();
+      if(localSR !== 'available') toast('Das Sprachpaket ließ sich gerade nicht laden. Später nochmal versuchen, am besten im WLAN.');
+    });
 }
 function loadVoices(){
   if(!synth) return;
@@ -868,6 +994,7 @@ async function generateVoices(){
   $('ggen').textContent = 'Fehlende Stimmen erzeugen';
   if(!run) unlockScreen();
   voiceStatus();
+  scheduleSync(500); // neue Stimmen gleich für alle hochladen
   genMsg(stopText ? stopText + ' (' + done + ' neu gespeichert)' :
     done + (done === 1 ? ' Zeile' : ' Zeilen') + ' neu gespeichert' + (me.cancel ? ', angehalten.' : '.'));
 }
@@ -895,6 +1022,14 @@ function speakLine(L, short){
       if(blob && blob.size) return playBlob(blob, short);
       return device();
     });
+  }
+  if(demo){
+    var url = DEMO_AUDIO[rk];
+    if(!url) return device();
+    return fetch(url).then(function(r){ if(!r.ok) throw 0; return r.blob(); }).then(function(b){
+      if(seq !== speakSeq) return;
+      return playBlob(b, short);
+    }).catch(function(){ if(seq === speakSeq) return device(); });
   }
   if(!haveRec[rk]) return gemini();
   return idb('rec', 'readonly', function(s){ return s.get(rk); }).then(function(o){
@@ -982,6 +1117,8 @@ function listen(tok){
   try{ rec = new SR(); }catch(e){ return micFail('Die Spracherkennung ließ sich nicht starten.'); }
   activeRec = rec;
   rec.lang = 'de-DE'; rec.continuous = false; rec.interimResults = true; rec.maxAlternatives = 3;
+  var local = localSR === 'available';
+  if(local){ try{ rec.processLocally = true; }catch(e){ local = false; } }
   var gotFinal = false, interim = '', err = '';
   var alive = function(){ return run === r && r.tok === tok && r.phase === 'listening' && activeRec === rec; };
   rec.onresult = function(e){
@@ -1012,6 +1149,12 @@ function listen(tok){
   rec.onend = function(){
     if(!alive()) return;
     activeRec = null;
+    if(local && (err === 'language-not-supported' || err === 'service-not-allowed')){
+      // Paket doch nicht nutzbar: einmal über den Server weiter, Hinweis bleibt sichtbar.
+      localSR = 'downloadable'; supportNote();
+      toast('Die Erkennung auf dem Gerät klappt gerade nicht. Sie läuft jetzt über Google.');
+      return setTimeout(function(){ if(run === r && r.tok === tok && r.phase === 'listening') listen(tok); }, 200);
+    }
     if(err === 'not-allowed' || err === 'service-not-allowed') return micFail('Kein Zugriff aufs Mikrofon.');
     if(err === 'network') return micFail('Die Spracherkennung erreicht ihren Server nicht.');
     if(err === 'language-not-supported') return micFail('Deutsch wird von dieser Spracherkennung nicht unterstützt.');
@@ -1270,6 +1413,7 @@ function finish(){
   $('live').hidden = true;
   setStatus('ok', 'Durchlauf zu Ende');
   unlockScreen();
+  if(demo){ setTimeout(demoAfterRun, 700); return; }
   var mine = r.queue.filter(isMine);
   var weak = mine.filter(flagged);
   var clean = mine.length - weak.length;
@@ -1304,6 +1448,7 @@ function finish(){
 function toSetup(){
   if(run){ halt(); run = null; }
   unlockScreen();
+  if(demo){ $('stage').hidden = true; return endDemo(); }
   $('stage').hidden = true; $('setup').hidden = false;
   window.scrollTo(0, 0);
 }
@@ -1445,7 +1590,7 @@ async function finishRecording(idx, raw, ms){
   var entry = out ? {blob:out.blob, ms:out.ms} : {blob:raw, ms:ms}; // Notfalls die Rohaufnahme behalten
   entry.role = L.label; entry.at = Date.now();
   var ok = await idb('rec', 'readwrite', function(s){ return s.put(entry, recKey(L)); });
-  if(ok){ haveRec[recKey(L)] = true; recSetStatus('ok', 'Gespeichert, ' + (entry.ms / 1000).toFixed(1).replace('.', ',') + ' s'); }
+  if(ok){ haveRec[recKey(L)] = true; recSetStatus('ok', 'Gespeichert, ' + (entry.ms / 1000).toFixed(1).replace('.', ',') + ' s'); scheduleSync(1500); }
   else recSetStatus('', 'Speichern ging nicht. Im privaten Modus klappt das nicht.');
   recList().forEach(paintRec); recCount();
 }
@@ -1462,8 +1607,13 @@ function playRec(idx){
 }
 function delRec(idx){
   var k = recKey(lines[idx]);
-  idb('rec', 'readwrite', function(s){ return s.delete(k); }).then(function(){
+  idb('rec', 'readonly', function(s){ return s.get(k); }).then(function(o){
+    // Schon auf dem Server? Dann merken, damit sie dort beim nächsten Abgleich auch verschwindet.
+    if(o && o.srv && acct){ if(cfg.recDel.indexOf(k) < 0) cfg.recDel.push(k); saveStore(); }
+    return idb('rec', 'readwrite', function(s){ return s.delete(k); });
+  }).then(function(){
     delete haveRec[k]; recSetStatus('', 'Aufnahme gelöscht'); paintRec(idx); recCount();
+    scheduleSync(1500);
   });
 }
 
@@ -1589,9 +1739,477 @@ async function loadPack(file){
     (got.indexOf('Text') >= 0 ? ' Wähl oben deine Rolle.' : ''));
 }
 
+// ---------- Server: Jans Supabase in Frankfurt ----------
+// Der Schlüssel ist öffentlich gedacht. Wer was sehen darf, entscheidet die Datenbank selbst (Mitgliederliste).
+var SB_URL = 'https://fsyhjtgkmvtzhrardkwk.supabase.co', SB_KEY = 'sb_publishable_3FDHqv1geUoj9nKGggNW1w_laPF_BCT';
+var LOCALFLAG = 'stichwort.local', DEMOFLAG = 'stichwort.demo', ACCTSTORE = 'stichwort.acct';
+var sb = null;
+try{
+  if(window.supabase && window.supabase.createClient){
+    sb = window.supabase.createClient(SB_URL, SB_KEY, {auth:{persistSession:true, autoRefreshToken:true, detectSessionInUrl:false, storageKey:'stichwort.auth'}});
+  }
+}catch(e){ sb = null; }
+var acct = null, prod = null, syncP = null, syncAgain = false, syncTimer = null, lastSync = 0, members = [], memberDelArmed = '';
+
+function hashStr(s){
+  var h = 5381;
+  for(var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36) + ':' + s.length;
+}
+async function sha(s){
+  if(window.crypto && crypto.subtle){
+    var b = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+    var out = '';
+    for(var i = 0; i < 20; i++) out += ('0' + b[i].toString(16)).slice(-2);
+    return out;
+  }
+  return hashStr(s).replace(':', '-');
+}
+function extOf(type){ return /webm/.test(type) ? '.webm' : /mp4|m4a|aac/.test(type) ? '.m4a' : /mpeg/.test(type) ? '.mp3' : /ogg/.test(type) ? '.ogg' : '.wav'; }
+function errText(e){ return String(e && (e.message || e.error_description || e.error) || e); }
+function fmtWhen(iso){
+  try{ return new Date(iso).toLocaleString('de-DE', {day:'numeric', month:'numeric', hour:'2-digit', minute:'2-digit'}); }catch(e){ return ''; }
+}
+// Mehrere Dateien gleichzeitig, aber nicht zu viele.
+async function pool(items, n, fn){
+  var i = 0;
+  async function worker(){ while(i < items.length){ var it = items[i++]; await fn(it); } }
+  var ws = []; for(var k = 0; k < Math.min(n, items.length); k++) ws.push(worker());
+  await Promise.all(ws);
+}
+function showView(id){
+  ['setup', 'login', 'stage', 'recView'].forEach(function(v){ $(v).hidden = v !== id; });
+  window.scrollTo(0, 0);
+}
+function acctMsg(t){ $('aMsg').textContent = t || ''; $('aMsg').hidden = !t; }
+function setSync(t){ $('aSync').textContent = t || ''; }
+function effectiveVoiceMap(){
+  var m = {};
+  roles.forEach(function(r){ m[r.name] = roleVoice(r.name); });
+  return m;
+}
+
+// ----- Anmeldung -----
+function showLogin(msg){
+  showView('login');
+  $('lMsg').textContent = msg || ''; $('lMsg').hidden = !msg;
+}
+async function doLogin(e){
+  if(e) e.preventDefault();
+  if(!sb) return showLogin('Der Server ist gerade nicht erreichbar. Versuch es später nochmal.');
+  var email = $('lEmail').value.trim().toLowerCase(), pw = $('lPass').value;
+  if(!email || !pw) return showLogin('Bitte E-Mail und Passwort eingeben.');
+  $('lGo').disabled = true; $('lMsg').hidden = true;
+  try{
+    var r = await sb.auth.signInWithPassword({email:email, password:pw});
+    if(r.error) throw r.error;
+    $('lPass').value = '';
+    if(await signedIn(r.data.session, true)){
+      try{ localStorage.removeItem(LOCALFLAG); }catch(e2){}
+      showView('setup');
+    }
+  }catch(err){
+    var m = errText(err);
+    showLogin(/invalid/i.test(m) ? 'E-Mail oder Passwort stimmt nicht.'
+      : /fetch|network|failed/i.test(m) ? 'Keine Verbindung. Bist du online?' : 'Anmelden ging nicht: ' + m);
+  }
+  $('lGo').disabled = false;
+}
+async function signedIn(session, fresh){
+  var email = String(session.user && session.user.email || '').toLowerCase(), cached = null;
+  try{ cached = JSON.parse(localStorage.getItem(ACCTSTORE) || 'null'); }catch(e){}
+  var r;
+  try{ r = await sb.from('members').select('email,name,is_admin').eq('email', email).maybeSingle(); }
+  catch(e){ r = {error:e}; }
+  if(r.error){
+    // Offline: mit dem zuletzt bekannten Stand weiterproben. Der Server prüft beim nächsten Abgleich ohnehin selbst.
+    acct = cached && cached.email === email ? cached : {email:email, name:'', admin:false};
+    renderAcct();
+    setSync('Gerade keine Verbindung zum Server. Du probst mit dem Stand auf deinem Handy.');
+    return true;
+  }
+  if(!r.data){
+    try{ await sb.auth.signOut({scope:'local'}); }catch(e){}
+    acct = null;
+    try{ localStorage.removeItem(ACCTSTORE); }catch(e){}
+    renderAcct();
+    showLogin('Dein Konto ist noch nicht freigeschaltet. Sag Jan Bescheid.');
+    return false;
+  }
+  acct = {email:email, name:r.data.name || '', admin:!!r.data.is_admin};
+  try{ localStorage.setItem(ACCTSTORE, JSON.stringify(acct)); }catch(e){}
+  renderAcct();
+  sync();
+  return true;
+}
+async function signOut(){
+  clearTimeout(syncTimer);
+  try{ if(sb) await sb.auth.signOut({scope:'local'}); }catch(e){}
+  acct = null; prod = null;
+  try{ localStorage.removeItem(ACCTSTORE); }catch(e){}
+  renderAcct();
+  showLogin('Du bist abgemeldet. Text und Aufnahmen bleiben auf diesem Handy.');
+}
+async function savePassword(){
+  var pw = $('aPwNew').value;
+  if(pw.length < 8) return acctMsg('Bitte mindestens 8 Zeichen.');
+  $('aPwSave').disabled = true;
+  var r = await sb.auth.updateUser({password:pw});
+  $('aPwSave').disabled = false;
+  if(r.error) return acctMsg('Passwort ließ sich nicht ändern: ' + errText(r.error));
+  $('aPwNew').value = ''; $('aPwBox').hidden = true;
+  acctMsg('Neues Passwort gespeichert.');
+}
+
+// ----- Anzeige je nach Anmeldung -----
+function renderAcct(){
+  var on = !!acct;
+  $('aWho').textContent = on
+    ? 'Angemeldet als ' + (acct.name ? acct.name + ' (' + acct.email + ')' : acct.email) + (acct.admin ? ', Admin.' : '.')
+    : 'Nicht angemeldet. Alles bleibt nur auf diesem Gerät.';
+  $('aSync').hidden = !on;
+  ['aSyncGo', 'aPw', 'aOut'].forEach(function(id){ $(id).hidden = !on; });
+  $('aIn').hidden = on || !sb;
+  if(!on) $('aPwBox').hidden = true;
+  $('aMembers').hidden = !(on && acct.admin);
+  $('packStep').hidden = on;
+  $('rhelp').textContent = on
+    ? 'Sprich deine Zeilen selbst ein. Beim Abgleichen gehen die Aufnahmen auf Jans Server, und alle anderen hören dann dich statt einer Computerstimme. Aufnahmen haben immer Vorrang.'
+    : 'Sprich deine Zeilen selbst ein. Wer dein Probenpaket lädt, hört dann dich statt einer Computerstimme. Aufnahmen haben immer Vorrang vor Gemini- und Gerätestimme.';
+  var member = on && !acct.admin;
+  Array.prototype.forEach.call(document.querySelectorAll('.gmake'), function(el){ el.hidden = member; });
+  Array.prototype.forEach.call(document.querySelectorAll('.gmember'), function(el){ el.hidden = !member; });
+  textMode();
+  if(on && acct.admin) loadMembers();
+}
+function textMode(){
+  var has = !!(prod && prod.script && prod.script.trim()), member = !!(acct && !acct.admin);
+  $('text').readOnly = member && has;
+  $('tTools').hidden = member && has;
+  $('tAdmin').hidden = !(acct && acct.admin && prod);
+  var t = '';
+  if(acct && prod){
+    if(!has) t = acct.admin ? 'Auf dem Server liegt noch kein Text. Speichere deinen hier für alle.' : 'Jan hat den Text noch nicht hochgeladen.';
+    else if(acct.admin) t = hashStr($('text').value) === cfg.serverHash
+      ? 'Das ist der Text für alle (Stand ' + fmtWhen(prod.updated_at) + ').'
+      : 'Du hast den Text geändert. Die anderen sehen das erst, wenn du ihn für alle speicherst.';
+    else t = 'Der Text kommt von Jan (Stand ' + fmtWhen(prod.updated_at) + ').';
+  }
+  $('tStat').textContent = t; $('tStat').hidden = !t;
+}
+
+// ----- Text -----
+function applyServerText(){
+  if(!prod || !prod.script || !prod.script.trim()) return textMode();
+  var cur = $('text').value, curH = hashStr(cur), srvH = hashStr(prod.script);
+  if(curH === srvH){ cfg.serverAt = prod.updated_at; cfg.serverHash = srvH; }
+  else if(!acct.admin || curH === cfg.serverHash || !cur.trim() || cur.trim() === EXAMPLE.trim()){
+    // Mitglieder bekommen immer Jans Stand. Jan selbst nur, wenn er lokal nichts geändert hat.
+    $('text').value = prod.script; cfg.serverAt = prod.updated_at; cfg.serverHash = srvH;
+    reparse();
+  }
+  saveStore(); textMode();
+}
+async function uploadText(){
+  if(!acct || !acct.admin || !prod) return;
+  if(parseTimer){ clearTimeout(parseTimer); parseTimer = null; reparse(); }
+  $('tUp').disabled = true;
+  var script = $('text').value;
+  var r = await sb.from('productions').update({script:script, voice_map:effectiveVoiceMap(), updated_at:new Date().toISOString(), updated_by:acct.email})
+    .eq('id', prod.id).select().single();
+  $('tUp').disabled = false;
+  if(r.error){ $('tStat').hidden = false; $('tStat').textContent = 'Speichern ging nicht: ' + errText(r.error); return; }
+  prod = r.data; cfg.serverAt = prod.updated_at; cfg.serverHash = hashStr(script);
+  saveStore(); textMode();
+  scheduleSync(300);
+}
+
+// ----- Abgleich -----
+function scheduleSync(ms){
+  if(!acct || !sb || demo) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(sync, ms || 0);
+}
+function sync(){
+  if(!sb || !acct || demo) return Promise.resolve();
+  if(syncP){ syncAgain = true; return syncP; }
+  var st = {up:0, down:0, del:0, gone:0, fail:0};
+  syncP = (async function(){
+    setSync('Gleiche ab …'); $('aSyncGo').disabled = true;
+    try{
+      var r = await sb.from('productions').select('*').order('title').limit(1);
+      if(r.error) throw r.error;
+      prod = r.data && r.data[0] || null;
+      if(!prod){ setSync('Auf dem Server gibt es noch kein Stück.'); return; }
+      if(acct.admin){
+        var vm = effectiveVoiceMap();
+        if(roles.length && JSON.stringify(vm) !== JSON.stringify(prod.voice_map || {}) && hashStr($('text').value) === cfg.serverHash){
+          var u = await sb.from('productions').update({voice_map:vm}).eq('id', prod.id);
+          if(!u.error) prod.voice_map = vm;
+        }
+      } else if(prod.voice_map){
+        Object.keys(prod.voice_map).forEach(function(k){ cfg.voices[k] = prod.voice_map[k]; });
+      }
+      applyServerText();
+      await syncRecs(st);
+      await syncVoices(st);
+      lastSync = Date.now();
+      var tkr = textKeys().r, nr = Object.keys(haveRec).filter(function(k){ return tkr[k]; }).length;
+      var parts = ['Abgeglichen um ' + new Date().toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) + '.'];
+      if(st.up) parts.push(st.up + ' hochgeladen.');
+      if(st.down) parts.push(st.down + ' neu geladen.');
+      if(st.del + st.gone) parts.push((st.del + st.gone) + ' gelöscht.');
+      parts.push(nr + (nr === 1 ? ' Aufnahme' : ' Aufnahmen') + ' im Stück.');
+      if(st.fail) parts.push(st.fail + ' Dateien gingen nicht, nächster Versuch beim nächsten Abgleich.');
+      setSync(parts.join(' '));
+    }catch(e){
+      setSync('Abgleich ging nicht (' + errText(e) + '). Alles auf dem Handy bleibt erhalten.');
+    }finally{
+      $('aSyncGo').disabled = false;
+      refresh();
+    }
+  })();
+  var p = syncP;
+  p.then(function(){ syncP = null; if(syncAgain){ syncAgain = false; scheduleSync(300); } });
+  return p;
+}
+function recGet(k){ return idb('rec', 'readonly', function(s){ return s.get(k); }); }
+function recPut(k, o){ return idb('rec', 'readwrite', function(s){ return s.put(o, k); }); }
+async function syncRecs(st){
+  var r = await sb.from('recordings').select('line_key,role,ms,path,recorded_by,updated_at').eq('production_id', prod.id);
+  if(r.error) throw r.error;
+  var server = {};
+  r.data.forEach(function(x){ server[x.line_key] = x; });
+  // 1. Was hier gelöscht wurde, auch auf dem Server löschen.
+  var keep = [];
+  for(var i = 0; i < cfg.recDel.length; i++){
+    var dk = cfg.recDel[i], ds = server[dk];
+    if(!ds || haveRec[dk]) continue;
+    var d = await sb.from('recordings').delete().eq('production_id', prod.id).eq('line_key', dk);
+    if(d.error){ keep.push(dk); st.fail++; continue; }
+    await sb.storage.from('audio').remove([ds.path]);
+    delete server[dk]; st.del++;
+  }
+  cfg.recDel = keep; saveStore();
+  // 2. Neue Aufnahmen hochladen, sofern sie zum aktuellen Text gehören.
+  var tk = textKeys().r, keys = Object.keys(haveRec);
+  for(var j = 0; j < keys.length; j++){
+    var k = keys[j], o = await recGet(k);
+    if(!o || !o.blob) continue;
+    if(o.srv){
+      if(!server[k]){ await idb('rec', 'readwrite', function(s){ return s.delete(k); }); delete haveRec[k]; st.gone++; }
+      continue;
+    }
+    if(!tk[k]) continue; // Aufnahme zu einer alten Textfassung: bleibt nur hier
+    var path = prod.id + '/rec/' + (await sha(k)) + extOf(o.blob.type);
+    var ct = (o.blob.type || 'audio/wav').split(';')[0];
+    var up = await sb.storage.from('audio').upload(path, new Blob([o.blob], {type:ct}), {upsert:true, contentType:ct});
+    if(up.error){ st.fail++; continue; }
+    var row = {production_id:prod.id, line_key:k, role:o.role || null, ms:o.ms || null, path:path, recorded_by:acct.email, updated_at:new Date().toISOString()};
+    var ins = await sb.from('recordings').upsert(row).select('updated_at').single();
+    if(ins.error){ st.fail++; continue; }
+    o.srv = ins.data.updated_at; o.by = acct.email;
+    await recPut(k, o);
+    row.updated_at = o.srv; server[k] = row; st.up++;
+  }
+  // 3. Was fehlt oder neuer ist, herunterladen.
+  var todo = [];
+  for(var sk in server){
+    var have = haveRec[sk] ? await recGet(sk) : null;
+    if(have && (have.srv === server[sk].updated_at || !have.srv)) continue;
+    todo.push(server[sk]);
+  }
+  await pool(todo, 4, async function(s){
+    var dl = await sb.storage.from('audio').download(s.path);
+    if(dl.error || !dl.data){ st.fail++; return; }
+    var ok = await recPut(s.line_key, {blob:dl.data, ms:s.ms, role:s.role, at:Date.parse(s.updated_at), by:s.recorded_by, srv:s.updated_at});
+    if(ok){ haveRec[s.line_key] = true; st.down++; } else st.fail++;
+  });
+}
+async function syncVoices(st){
+  var r = await sb.from('voices').select('voice_key,path,updated_at').eq('production_id', prod.id);
+  if(r.error) throw r.error;
+  var server = {};
+  r.data.forEach(function(x){ server[x.voice_key] = x; });
+  if(acct.admin){
+    var tv = textKeys().v;
+    var ups = Object.keys(haveKeys).filter(function(k){ return tv[k] && !server[k]; });
+    await pool(ups, 3, async function(k){
+      var blob = await idb('audio', 'readonly', function(s){ return s.get(k); });
+      if(!blob || !blob.size) return;
+      var path = prod.id + '/tts/' + (await sha(k)) + '.wav';
+      var up = await sb.storage.from('audio').upload(path, new Blob([blob], {type:'audio/wav'}), {upsert:true, contentType:'audio/wav'});
+      if(up.error){ st.fail++; return; }
+      var ins = await sb.from('voices').upsert({production_id:prod.id, voice_key:k, path:path, updated_at:new Date().toISOString()});
+      if(ins.error){ st.fail++; return; }
+      server[k] = {voice_key:k, path:path}; st.up++;
+    });
+  }
+  var downs = Object.keys(server).filter(function(k){ return !haveKeys[k]; });
+  await pool(downs, 4, async function(k){
+    var dl = await sb.storage.from('audio').download(server[k].path);
+    if(dl.error || !dl.data){ st.fail++; return; }
+    if(await idb('audio', 'readwrite', function(s){ return s.put(dl.data, k); })){ haveKeys[k] = true; st.down++; } else st.fail++;
+  });
+  // Mitglieder hören die mitgelieferten Stimmen sofort, ohne eigenen Schlüssel.
+  if(!acct.admin && Object.keys(server).length && cfg.vmode !== 'gemini'){
+    cfg.vmode = 'gemini'; $('vmode').value = 'gemini'; $('gbox').hidden = false; saveStore();
+  }
+}
+
+// ----- Mitglieder (nur Admins) -----
+async function loadMembers(){
+  if(!sb) return;
+  var r = await sb.from('members').select('email,name,is_admin').order('email');
+  if(r.error) return;
+  members = r.data; renderMembers();
+}
+function renderMembers(){
+  $('mList').innerHTML = members.map(function(m){
+    return '<div class="mrow"><span>' + esc(m.name || m.email) + (m.name ? ' <small>' + esc(m.email) + '</small>' : '') +
+      (m.is_admin ? ' <small>· Admin</small>' : '') + '</span>' +
+      (acct && m.email === acct.email ? '' : '<button class="link" type="button" data-del="' + esc(m.email) + '">' +
+        (memberDelArmed === m.email ? 'Wirklich entfernen?' : 'Entfernen') + '</button>') + '</div>';
+  }).join('') || '<p class="help">Noch niemand eingetragen.</p>';
+}
+async function addMember(){
+  var email = $('mEmail').value.trim().toLowerCase(), name = $('mName').value.trim();
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return acctMsg('Das sieht nicht nach einer E-Mail-Adresse aus.');
+  $('mAdd').disabled = true;
+  var r = await sb.from('members').upsert({email:email, name:name || null});
+  $('mAdd').disabled = false;
+  if(r.error) return acctMsg('Hinzufügen ging nicht: ' + errText(r.error));
+  $('mEmail').value = ''; $('mName').value = '';
+  acctMsg(email + ' ist freigeschaltet. Leg im Supabase-Dashboard noch das Konto mit Passwort an, falls noch nicht geschehen.');
+  loadMembers();
+}
+async function delMember(email){
+  if(memberDelArmed !== email){ memberDelArmed = email; renderMembers(); setTimeout(function(){ if(memberDelArmed === email){ memberDelArmed = ''; renderMembers(); } }, 4000); return; }
+  memberDelArmed = '';
+  var r = await sb.from('members').delete().eq('email', email);
+  if(r.error) return acctMsg('Entfernen ging nicht: ' + errText(r.error));
+  acctMsg(email + ' hat keinen Zugriff mehr.');
+  loadMembers();
+}
+
+// ---------- Demo ----------
+// Ausschnitt aus „Nullsummenspiel“, der im Museumsspiel ohnehin schon öffentlich ist.
+var DEMO_TEXT = [
+  '(Aus „Nullsummenspiel“: die Pizzamatronics, Maskottchen-Band einer Pizza-Kette.)',
+  'PEPE: Blah blah blah blah …',
+  'CHARLY: Hör auf, schon wieder aus der Reihe zu tanzen!',
+  'PEPE: Aber die Texte machte gar keine Sinne. Es gibte auch gar keine Pizza mehr. Basta!',
+  'SALLY: Ach Jungs, hört auf euch zu streiten.',
+  'BODO: (brummt) Ja, habt euch wieder lieb.',
+  'PEPE: Mamma mia! Unsere einzige Sinn im Leben war es die Leuten immer ein Stück mehr zu verkaufen und was hat es uns gebracht – niente.'
+].join('\n');
+// Jans Aufnahmen der anderen Rollen, in der Reihenfolge ihrer Zeilen. Fehlt eine, spricht die Gerätestimme.
+var DEMO_FILES = [];
+var DEMO_AUDIO = {};
+var MAILTO = 'mailto:janheissler@live.de?subject=' + encodeURIComponent('Stichwort: Ich bin dabei') +
+  '&body=' + encodeURIComponent('Hallo Jan,\n\nich habe mir die Demo angeschaut und bin dabei. Schick mir den Zugang bitte an die Adresse, von der diese Mail kommt.\n\nViele Grüße\n');
+var demo = null;
+
+function startDemo(){
+  if(run){ halt(); run = null; }
+  if(rec) closeRec();
+  if(!demo) demo = {saved:{text:$('text').value, cfg:JSON.parse(JSON.stringify(cfg)), lineState:lineState}, round:0};
+  try{ localStorage.setItem(DEMOFLAG, '1'); }catch(e){}
+  $('text').value = DEMO_TEXT;
+  Object.assign(cfg, {role:'CHARLY', vis:'voll', cue:'voll', tol:0.6, rate:1, mic:true, vmode:'geraet', sceneSig:'', sceneOn:[]});
+  reparse();
+  DEMO_AUDIO = {};
+  var n = 0;
+  lines.forEach(function(L, i){ if(L.type === 'line' && !isMine(i)){ if(DEMO_FILES[n]) DEMO_AUDIO[recKey(L)] = DEMO_FILES[n]; n++; } });
+  showView('none');
+  demoCard(0);
+}
+function demoCard(n){
+  if(!demo) return;
+  demo.step = n;
+  var canListen = !!SR && window.isSecureContext;
+  var c = [
+    {t:'Willkommen bei Stichwort',
+     x:'<p>Die App spricht die anderen Rollen, du sprichst deine, und sie hört dir zu.</p>' +
+       '<p>Probier es mit einer kurzen Szene aus „Nullsummenspiel“: Die Pizzamatronics streiten sich, und du bist Charly Cheese.</p>',
+     b:[['big', 'Los geht’s', function(){ demoCard(1); }], ['link', 'Überspringen', function(){ endDemo(); }]]},
+    {t:'Runde 1: Sprich deinen Satz',
+     x:'<p>Pepe fängt an. Danach bist du dran und sagst laut:</p><p class="say">Hör auf, schon wieder aus der Reihe zu tanzen!</p>' +
+       (canListen ? '<p>Gleich fragt dein Handy, ob die App das Mikrofon nutzen darf. Bitte erlauben.</p>'
+                  : '<p>Dieser Browser kann nicht zuhören. Sprich den Satz trotzdem und tippe danach auf „Weiter“.</p>'),
+     b:[['big', 'Probe starten', function(){ demoRun(1); }]]},
+    {t:'Und wenn du hängst?',
+     x:'<p>Runde 2: Jetzt ist dein Text verdeckt. Bleib bei deinem Einsatz einfach still und schau, was passiert.</p>' +
+       '<p>Ungeduldig? Der Knopf „Hänger“ hilft sofort.</p>',
+     b:[['big', 'Runde 2 starten', function(){ demoRun(2); }], ['link', 'Direkt zum Schluss', function(){ demoCard(3); }]]},
+    {t:'So souffliert die App',
+     x:'<p>Bei Stille zeigt sie dir die ersten Wörter, mit „Hänger“ den ganzen Satz. Am Ende siehst du, wo es noch hakt.</p>' +
+       '<p>' + (DEMO_FILES.length ? 'Die Stimmen eben hat Jan eingesprochen. ' : '') +
+       'Wenn alle ihre Zeilen selbst einsprechen, probt ihr zusammen, auch allein zu Hause. Eure Aufnahmen liegen nur auf Jans eigenem Server, nicht bei Google &amp; Co.</p>',
+     b:[['mail', 'Ich bin dabei'], ['sec', 'Schon eingeladen? Anmelden', function(){ endDemo('login'); }], ['link', 'Demo nochmal', function(){ demoCard(1); }]]}
+  ][n];
+  $('dStep').textContent = 'Demo · ' + (n + 1) + ' von 4';
+  $('dTitle').textContent = c.t;
+  $('dText').innerHTML = c.x;
+  var box = $('dBtns');
+  box.innerHTML = '';
+  c.b.forEach(function(b){
+    var el;
+    if(b[0] === 'mail'){ el = document.createElement('a'); el.className = 'big'; el.href = MAILTO; }
+    else { el = document.createElement('button'); el.type = 'button'; el.className = b[0]; el.onclick = b[2]; }
+    el.textContent = b[1];
+    box.appendChild(el);
+  });
+  $('demoCard').hidden = false;
+  var first = box.querySelector('.big'); if(first && first.focus) first.focus();
+}
+function demoRun(round){
+  if(!demo) return;
+  demo.round = round;
+  cfg.vis = round === 2 ? 'verdeckt' : 'voll';
+  $('demoCard').hidden = true;
+  startRun(null);
+}
+function demoAfterRun(){
+  if(!demo || $('stage').hidden) return;
+  demoCard(demo.round >= 2 ? 3 : 2);
+}
+function endDemo(to){
+  if(!demo) return;
+  if(run){ halt(); run = null; }
+  var s = demo.saved;
+  demo = null;
+  $('demoCard').hidden = true;
+  $('text').value = s.text;
+  cfg = s.cfg; lineState = s.lineState;
+  reparse(); textMode();
+  var local = false;
+  try{ local = !!localStorage.getItem(LOCALFLAG); }catch(e){}
+  if(acct) showView('setup');
+  else if(to === 'login' || !local) showLogin();
+  else showView('setup');
+}
+
+async function boot(){
+  renderAcct();
+  checkLocalSR();
+  var session = null;
+  if(sb){ try{ session = (await sb.auth.getSession()).data.session; }catch(e){} }
+  if(session){
+    showView('setup');
+    await signedIn(session, false);
+    return;
+  }
+  var local = false, seen = false;
+  try{ local = !!localStorage.getItem(LOCALFLAG); seen = !!localStorage.getItem(DEMOFLAG); }catch(e){}
+  if(local) return showView('setup');
+  if(!seen) return startDemo();
+  showLogin();
+}
+
 // ---------- Verdrahtung ----------
 var parseTimer = null;
-function textChanged(){ reparse(); saveStore(); }
+function textChanged(){ reparse(); saveStore(); textMode(); }
 $('text').addEventListener('input', function(){
   clearTimeout(parseTimer);
   parseTimer = setTimeout(function(){ parseTimer = null; textChanged(); }, 300);
@@ -1665,6 +2283,26 @@ $('start').onclick = function(){
   if(sceneLines().some(isMine)) startRun(null);
 };
 $('toSetup').onclick = toSetup;
+$('srLocal').onclick = installLocalSR;
+$('lForm').addEventListener('submit', doLogin);
+$('lDemo').onclick = startDemo;
+$('aDemo').onclick = startDemo;
+$('lJoin').href = MAILTO;
+$('lLocal').onclick = function(){
+  try{ localStorage.setItem(LOCALFLAG, '1'); }catch(e){}
+  acct = null; renderAcct(); showView('setup');
+};
+$('aIn').onclick = function(){ try{ localStorage.removeItem(LOCALFLAG); }catch(e){} showLogin(); };
+$('aOut').onclick = signOut;
+$('aSyncGo').onclick = function(){ sync(); };
+$('aPw').onclick = function(){ $('aPwBox').hidden = !$('aPwBox').hidden; acctMsg(''); };
+$('aPwSave').onclick = savePassword;
+$('tUp').onclick = uploadText;
+$('mAdd').onclick = addMember;
+$('mList').addEventListener('click', function(e){
+  var b = e.target.closest ? e.target.closest('button[data-del]') : null;
+  if(b) delMember(b.dataset.del);
+});
 $('bPause').onclick = onPause;
 $('bNext').onclick = onNext;
 $('bBack').onclick = onBack;
@@ -1678,7 +2316,10 @@ document.addEventListener('visibilitychange', function(){
     if(run && run.phase !== 'paused' && run.phase !== 'done') pauseRun('Pause, die App war im Hintergrund');
     if(rec && rec.idx >= 0) stopRecording();
   }
-  else if((run && run.phase !== 'done') || gen || rec) lockScreen();
+  else {
+    if((run && run.phase !== 'done') || gen || rec) lockScreen();
+    if(acct && !run && !rec && Date.now() - lastSync > 5 * 60 * 1000) scheduleSync(500);
+  }
 });
 if(synth){
   loadVoices();
@@ -1694,12 +2335,13 @@ Promise.all([
   (Array.isArray(r[0]) ? r[0] : []).forEach(function(k){ haveKeys[k] = true; });
   (Array.isArray(r[1]) ? r[1] : []).forEach(function(k){ haveRec[k] = true; });
   refresh();
-});
+}).then(boot);
 
 // Für Tests von außen erreichbar, ohne Einfluss auf die App.
 window.__stichwort = {parseScript:parseScript, align:align, words:words, trimSamples:trimSamples,
   getRun:function(){ return run; }, getState:function(){ return lineState; },
-  getHave:function(){ return {voices:Object.keys(haveKeys), recs:Object.keys(haveRec)}; }};
+  getHave:function(){ return {voices:Object.keys(haveKeys), recs:Object.keys(haveRec)}; },
+  getAcct:function(){ return acct; }, voiceKeys:function(){ return lines.filter(function(L){ return L.type === 'line'; }).map(voiceKey); }, inDemo:function(){ return !!demo; }, sync:function(){ return sync(); }};
 })();
 </script>
 </body>
